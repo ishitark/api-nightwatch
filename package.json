@@ -1,0 +1,34 @@
+{
+  "name": "api-nightwatch",
+  "version": "0.1.0",
+  "description": "Omega agents for overnight API contract drift triage and verified repair.",
+  "license": "Apache-2.0",
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "dev": "omega dev",
+    "start": "omega dev --no-open",
+    "agent": "omega run --spec omega.agent.json",
+    "api": "tsx src/api.ts",
+    "contract:audit": "tsx src/contract-audit.ts",
+    "contract:check": "tsx src/contract-audit.ts --strict",
+    "typecheck": "tsc --noEmit",
+    "omega:validate": "omega validate --spec omega.agent.json --json",
+    "workflow:validate": "omega workflow validate omega.workflow.json --json",
+    "workflow": "omega workflow run omega.workflow.json --input \"hello\" --json",
+    "framework": "omega framework check .omega/framework/*/omega.framework.json --json",
+    "check:scaffold": "tsx scripts/check-scaffold.ts",
+    "prepack": "npm run check:scaffold"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "1.4.2",
+    "@future-agi/omega-memory": "1.4.2",
+    "@future-agi/omega-sdk": "1.4.2"
+  },
+  "devDependencies": {
+    "@future-agi/omega": "1.4.2",
+    "@types/node": "^22.15.21",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

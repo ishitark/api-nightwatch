@@ -1,0 +1,82 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Call Assist API",
+    "version": "1.0.0",
+    "description": "A small customer-support API used to demonstrate contract drift detection."
+  },
+  "paths": {
+    "/v1/calls/{callId}/summary": {
+      "get": {
+        "summary": "Return a quality-reviewed call summary.",
+        "parameters": [
+          { "name": "callId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Call summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["callId", "summary", "sentiment", "nextAction"],
+                  "properties": {
+                    "callId": { "type": "string" },
+                    "summary": { "type": "string" },
+                    "sentiment": { "type": "string" },
+                    "nextAction": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/{callId}/escalate": {
+      "post": {
+        "summary": "Escalate a call to a human support queue.",
+        "parameters": [
+          { "name": "callId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Escalation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["callId", "status", "queue"],
+                  "properties": {
+                    "callId": { "type": "string" },
+                    "status": { "type": "string" },
+                    "queue": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "summary": "Return service health.",
+        "responses": {
+          "200": {
+            "description": "Health result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": { "status": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
