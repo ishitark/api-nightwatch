@@ -53,7 +53,11 @@ Official sources: [Rules](https://www.wemakedevs.org/hackathons/nightshift/rules
 - A minimal Call Assist API, OpenAPI contract, live HTTP contract auditor, and three bounded Omega tools are implemented. The demo API currently has one deliberate contract drift (`nextAction` missing from summary response).
 - `omega.agent.json`, `omega.workflow.json`, `tools.ts`, and `skills.ts` are customized for the project. Tool/TypeScript validation and live runs are still pending.
 - Public GitHub repository is live at https://github.com/ishitark/api-nightwatch. Collaborator invitation with write access was sent to `rohanrawlo` on Dec 17, 2026; Rohan must accept it. The repository is public, so anyone can view the code and team brief.
-- Tirion installation, real model setup, SonarQube project, and genuine six-hour run remain outstanding.
+- Official rules and scorecard rechecked on Dec 17, 2026. The repo is eligible in direction, but not yet qualified for judging or positioned strongly for the $1,500 Best use of both tools prize. Tirion must be the primary coding agent; Codex was used for the initial scaffold and is disclosed in README.
+- `LICENSE` now contains the Apache-2.0 license text.
+- Still outstanding: Tirion-led substantive implementation, SonarQube Cloud project and passing main-branch gate, live Sonar issue integration, multiple Omega agent roles/handoffs, durable checkpoint/restart proof, unattended six-hour run with genuine timestamped `runs/` log, <=3-minute demo, and feedback form.
+- The current one-shot API audit is too narrow for a meaningful six-hour unattended job. Strengthen it into a real recurring API-contract PR/CI watcher that reads real SonarQube findings, delegates bounded repairs to Tirion, and blocks completion until the unchanged quality gate passes. Do not manufacture tasks or logs.
+- Registration must be verified for both teammates; the official site says every team member must register. Rohan's GitHub invite is still pending acceptance.
 - `.omega/` local metadata is ignored; never submit generated metadata as real run evidence.
 
 ## Next steps

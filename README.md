@@ -4,7 +4,7 @@ An Omega agent crew for overnight API contract maintenance. API Nightwatch focus
 
 ## Current status
 
-This is the hackathon project scaffold, created during Night Shift on December 17, 2026. The workflow and demo service are being built now. No real six-hour run has been recorded yet; do not treat generated scaffold metadata as run evidence.
+This project was started during Night Shift on December 17, 2026. It currently contains a sample API and contract auditor; the unattended Omega workflow, SonarQube integration, and recovery demo are still in progress. No real six-hour run has been recorded; generated scaffold metadata is not run evidence.
 
 ## Intended workflow
 
@@ -29,10 +29,12 @@ npm run dev
 
 Connect a model with `omega setup` before using model-backed runs. Keep provider keys in local environment/configuration only; never commit them.
 
+Tirion must be the primary coding agent for the remaining implementation and must be connected to SonarQube. Codex was used for the initial scaffold and project setup; we will record other tools used as development continues.
+
 ## Team
 
 This project is being built by the user and Rohan. The shareable brief and current decisions are in [`docs/TEAM_CONTEXT.md`](docs/TEAM_CONTEXT.md). The detailed coding-agent handoff is maintained separately at `~/Downloads/nightwatchhistory.md`.
 
 ## Competition requirements
 
-The Night Shift entry must be built with Tirion and run on Omega; the public GitHub repository needs an open-source license, a README, and no secrets. The real workflow must run unattended for six consecutive hours with genuine timestamped logs, recover from a forced stop without repeating finished work, and pass the event SonarQube quality gate without weakening it. The submission also needs a demo video of three minutes or less and the feedback form. See the [official rules](https://www.wemakedevs.org/hackathons/nightshift/rules).
+The Night Shift entry must be built primarily with Tirion and run on Omega; the public GitHub repository needs an open-source license, a README, and no secrets. The real workflow must run unattended for six consecutive hours with genuine timestamped logs, recover from a forced stop without repeating finished work, and pass the event SonarQube quality gate without weakening it. The submission also needs a demo video of three minutes or less and the feedback form. See the [official rules](https://www.wemakedevs.org/hackathons/nightshift/rules).
