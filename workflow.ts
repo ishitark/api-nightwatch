@@ -137,8 +137,48 @@ const workflow = defineWorkflow({
 const store = new FileWorkflowRunStore(storePath);
 const checkpointer = createWorkflowCheckpointer({ store, durability: "sync", maxCheckpoints: 100 });
 
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function summarizeToolResult(value: unknown): { name: string; ok: boolean; summary: string } | undefined {
+  const result = asRecord(value);
+  if (!result || typeof result.name !== "string") return undefined;
+  const content = asRecord(result.content);
+  if (!content) return { name: result.name, ok: result.ok === true, summary: result.ok === true ? "completed" : "failed" };
+  if (result.name === "audit_api_contract" || result.name === "verify_api_contract") {
+    const findings = Array.isArray(content.findings) ? content.findings.length : "unknown";
+    return { name: result.name, ok: result.ok === true, summary: `${content.operationsChecked ?? "?"} operations, ${findings} findings` };
+  }
+  if (result.name === "list_sonar_issues") {
+    return { name: result.name, ok: content.ok === true, summary: `${content.total ?? "?"} open issues` };
+  }
+  if (result.name === "verify_sonar_quality_gate") {
+    return {
+      name: result.name,
+      ok: content.ok === true,
+      summary: `gate ${content.gateStatus ?? "unknown"}; passed=${content.passed === true}; current=${content.matchesCurrentHead === true && content.sourceTreeClean === true}`
+    };
+  }
+  if (result.name === "ask_tirion_to_repair") {
+    return { name: result.name, ok: result.ok === true, summary: String(content.status ?? content.error ?? "repair result recorded").slice(0, 180) };
+  }
+  return { name: result.name, ok: result.ok === true, summary: result.ok === true ? "completed" : "failed" };
+}
+
 async function appendEvent(event: AgentWorkflowStreamEvent): Promise<JsonObject> {
   await mkdir(dirname(logPath), { recursive: true });
+  const stepOutput = asRecord(event.step?.output);
+  const toolCalls = Array.isArray(stepOutput?.toolResults)
+    ? stepOutput.toolResults.map(summarizeToolResult).filter((item): item is NonNullable<typeof item> => item !== undefined)
+    : [];
+  const summary = event.kind === "workflow.step.finished"
+    ? `${event.nodeId ?? "step"} completed (${event.step?.status ?? "unknown"})${toolCalls.length ? `; ${toolCalls.map((call) => `${call.name}: ${call.summary}`).join("; ")}` : ""}`
+    : event.kind === "workflow.step.failed"
+      ? `${event.nodeId ?? "step"} failed${event.error ? `: ${event.error.slice(0, 180)}` : ""}`
+      : null;
   const record: JsonObject = {
     timestamp: event.timestamp,
     workflowId: event.workflowId,
@@ -147,9 +187,13 @@ async function appendEvent(event: AgentWorkflowStreamEvent): Promise<JsonObject>
     kind: event.kind,
     nodeId: event.nodeId ?? null,
     stepStatus: event.step?.status ?? null,
-    error: event.error?.slice(0, 500) ?? null
+    error: event.error?.slice(0, 500) ?? null,
+    summary,
+    toolCalls
   };
-  await appendFile(logPath, `${JSON.stringify(record)}\n`, { mode: 0o600 });
+  if (event.kind !== "workflow.model.stream") {
+    await appendFile(logPath, `${JSON.stringify(record)}\n`, { mode: 0o600 });
+  }
   return record;
 }
 
@@ -222,6 +266,7 @@ if (validateOnly) {
     checkpointId: resumeCheckpoint.id
   })}\n`, { mode: 0o600 });
   console.log(JSON.stringify({ runId: saved.id, continuationRunId: resumed.id, status: resumed.status, output: resumed.output }, null, 2));
+  if (resumed.status !== "succeeded") process.exitCode = 1;
 } else {
   const taskArgs = args.filter((arg, index) => {
     if (["--repair", "--pause-after-planner", "--hold-at-checkpoint", "--validate", "--run-id"].includes(arg)) return false;
@@ -249,6 +294,7 @@ if (validateOnly) {
   });
   await appendFile(logPath, `${JSON.stringify({ timestamp: new Date().toISOString(), runId: result.id, kind: "cli.command.finished", status: result.status, supersteps: result.supersteps })}\n`, { mode: 0o600 });
   console.log(JSON.stringify({ runId: result.id, traceId: result.traceId, status: result.status, supersteps: result.supersteps, output: result.output }, null, 2));
+  if (result.status !== "succeeded") process.exitCode = 1;
   if (holdAtCheckpoint && result.status === "waiting") {
     console.log("Checkpoint is durably saved. Stop this process, then run `npm run crew:resume -- --run-id <runId>`.");
     await new Promise<void>(() => { setInterval(() => undefined, 60_000); });

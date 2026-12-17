@@ -13,6 +13,7 @@
   "include": [
     "quickstart.ts",
     "workflow.ts",
+    "watch.ts",
     "tools.ts",
     "skills.ts",
     "tests/**/*.ts",

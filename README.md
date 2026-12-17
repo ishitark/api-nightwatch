@@ -4,7 +4,7 @@ An Omega agent crew for overnight API contract maintenance. API Nightwatch focus
 
 ## Current status
 
-This project was started during Night Shift on December 17, 2026. It contains a sample API, a live OpenAPI contract auditor, a public SonarQube Cloud issue/gate reader, and a three-role Omega workflow (Planner → Tirion Solver → Verifier). Sonar's unchanged “Sonar way” gate passed on `main` at `205e3ba`, with zero open issues. The workflow uses Omega's file-backed synchronous checkpoints and appends timestamped run events. A read-only workflow run completed, and a checkpoint continuation completed after a forced process kill. The full six-hour unattended run and contest demo have not been completed.
+This project was started during Night Shift on December 17, 2026. It contains a sample API, a live OpenAPI contract auditor, a public SonarQube Cloud issue/gate reader, and a three-role Omega workflow (Planner → Tirion Solver → Verifier). Sonar's unchanged “Sonar way” gate passed on `main` at `6b62752`, with zero open issues. GitHub Actions passed for that revision. A genuine forced-stop/resume rehearsal is recorded in `runs/recovery-rehearsal.log`; the required six-hour unattended run and contest demo have not been completed.
 
 ## Intended workflow
 
@@ -31,15 +31,25 @@ npm run omega:validate
 npm run crew:validate
 npm run agent
 npm run crew
+npm run crew:watch
 ```
 
-`npm run agent` is a read-only single-agent status check unless explicitly passed `--repair`. `npm run crew` is the durable Planner → Solver → Verifier workflow and is read-only by default; use `npm run crew -- --repair "<task>"` to enable one bounded Tirion edit. Only `src/api.ts` and `src/contract-audit.ts` are allowed targets. Tirion is guarded against being called again when its target already has local edits. `npm run crew:resume -- --run-id <id>` resumes a saved waiting/failed run; add `--repair` again to resume a repair-enabled checkpoint.
+`npm run agent` is a read-only single-agent status check unless explicitly passed `--repair`. `npm run crew` is the durable Planner → Solver → Verifier workflow and is read-only by default; use `npm run crew -- --repair "<task>"` to enable one bounded Tirion edit. Only `src/api.ts` and `src/contract-audit.ts` are allowed targets. Tirion is guarded against being called again when its target already has local edits. `npm run crew:resume -- --run-id <id>` resumes a saved waiting/failed run; add `--repair` again to resume a repair-enabled checkpoint. `npm run crew:watch` repeats read-only scans every hour for six hours by default; set `NIGHTWATCH_WATCH_HOURS` or `NIGHTWATCH_WATCH_INTERVAL_MINUTES` to adjust the window. Watch lifecycle events and each Omega workflow's events are timestamped in the same JSONL log.
 
 The SDK uses Gemini Flash Lite. The single-agent budget cap defaults to $0.05 per run. The workflow caps each agent run at $0.02 (configurable up to $0.05), so the three roles can each use that cap. These are local estimates and do not guarantee the provider invoice. `SONAR_PROJECT_KEY` defaults to the public project `ishitark_api-nightwatch`; read-only Sonar calls use SonarQube Cloud's public Web API. Set `NIGHTWATCH_RUN_LOG` to change the append-only timestamped event log path; the default is `runs/night-shift.log`. Checkpoints are stored under ignored `runs/private/` files. Keep provider keys in local environment/configuration only; never commit them.
 
 `npm test`, `npm run typecheck`, `npm run contract:check`, and `npm run crew:validate` pass. The generic `omega run` command cannot load this project's TypeScript tool implementations and still reports unresolved scaffold declarations; use the SDK scripts for actual runs. GitHub Actions runs typecheck, tests, and contract checks on pushes and pull requests.
 
-Tirion is the only code editor in the Solver stage. Vortex still needs to be connected in Tirion; Sonar issue and gate reads currently use the project's public Cloud API. The user's Tirion Build default is configured to use hosted Gemini Flash Lite; its bounded repair tool falls back to OpenRouter's catalog-listed Gemma free model, then Mistral, only on quota/rate-limit or unavailable-model errors. Each repair attempt has a local estimated session cap; provider billing is controlled by the provider and can differ from Tirion's estimate. Codex was used for the initial scaffold and project setup; tools used during development are recorded in the team brief.
+Tirion is the only code editor in the Solver stage. Vortex still needs to be connected in Tirion; Sonar issue and gate reads currently use the project's public Cloud API. The user's Tirion Build default is configured to use hosted Gemini Flash Lite; its bounded repair tool falls back to OpenRouter's catalog-listed Gemma free model, then Mistral, only on quota/rate-limit or unavailable-model errors. Each repair attempt has a local estimated session cap; provider billing is controlled by the provider and can differ from Tirion's estimate.
+
+### AI and development tools used
+
+- Tirion with hosted Gemini Flash Lite made the bounded source repairs and is the only code editor available to the Solver role.
+- Codex helped create the initial scaffold, CI, Omega workflow, Sonar readers, review, and documentation.
+- Kiro produced an independent competition assessment; it did not author project code.
+- Omega runs the Planner, Solver, and Verifier agents. SonarQube Cloud scans the public repository.
+
+The project is still shifting more implementation work to Tirion so it is the primary coding tool for the competition entry.
 
 ## Team
 
