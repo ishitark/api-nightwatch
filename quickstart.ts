@@ -4,6 +4,9 @@ import { apiNightwatchTools } from "./tools.js";
 import { apiNightwatchSkills } from "./skills.js";
 
 const agent = agentJson as AgentSpec;
+const agentArgs = process.argv.slice(2);
+const repairEnabled = agentArgs.includes("--repair");
+process.env.NIGHTWATCH_REPAIR_ENABLED = repairEnabled ? "1" : "0";
 if (!agent.model || agent.model === "echo") {
   throw new Error("Set a hosted model in omega.agent.json before running API Nightwatch.");
 }
@@ -39,7 +42,7 @@ const runtime = new OmegaRuntime({
 });
 
 const output = await runtime.run(agent, {
-  input: process.argv.slice(2).join(" ") || "Call audit_api_contract and report only the reproducible API contract findings. Do not request a repair in this run.",
+  input: agentArgs.filter((arg) => arg !== "--repair").join(" ") || "Read-only status check: call audit_api_contract, list_sonar_issues, and verify_sonar_quality_gate. Report exact tool evidence and do not request a repair.",
   sessionId: `local-${Date.now()}`,
   userId: "local-user",
   workspaceId: "api-nightwatch"

@@ -21,5 +21,12 @@ export const apiNightwatchSkills = [
     description: "Keep work resumable and give a truthful, evidence-linked handoff.",
     instructions: "Report each completed stage and its result. After a repair, call verify_api_contract and do not mark the issue resolved unless it returns passed=true. Preserve unresolved work as pending for the next run. The report must distinguish model claims from tool evidence and say what needs human review.",
     metadata: { project: "api-nightwatch" }
+  }),
+  defineSkill({
+    name: "sonar-gate-triage",
+    version: "1.0.0",
+    description: "Use live SonarQube issues, analysis revisions, and the unchanged main-branch quality gate as evidence.",
+    instructions: "Call list_sonar_issues and verify_sonar_quality_gate. Treat their output as authoritative evidence only for the reported project and revision. A gate pass is current only when the Sonar analysis revision equals local HEAD and sourceTreeClean is true; the reader excludes generated run artifacts and the untracked assessment copy. Never edit quality gate conditions, mark issues resolved manually, or claim that an older analysis verifies uncommitted source changes.",
+    metadata: { project: "api-nightwatch" }
   })
 ];

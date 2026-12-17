@@ -4,7 +4,7 @@ An Omega agent crew for overnight API contract maintenance. API Nightwatch focus
 
 ## Current status
 
-This project was started during Night Shift on December 17, 2026. It contains a sample API, a live OpenAPI contract auditor, and an SDK-backed Omega run with registered tools and skills. Tirion repaired the sample's missing `nextAction`; Omega reloaded the edited module and verified zero remaining findings. The SonarQube integration, durable multi-agent workflow, recovery demo, and six-hour run are still in progress. No six-hour or restart evidence has been recorded.
+This project was started during Night Shift on December 17, 2026. It contains a sample API, a live OpenAPI contract auditor, a public SonarQube Cloud issue/gate reader, and a three-role Omega workflow (Planner → Tirion Solver → Verifier). Sonar's unchanged “Sonar way” gate passed on `main` at `205e3ba`, with zero open issues. The workflow uses Omega's file-backed synchronous checkpoints and appends timestamped run events. A read-only workflow run completed, and a checkpoint continuation completed after a forced process kill. The full six-hour unattended run and contest demo have not been completed.
 
 ## Intended workflow
 
@@ -12,7 +12,7 @@ This project was started during Night Shift on December 17, 2026. It contains a 
 2. Run contract checks and summarize any mismatch with evidence.
 3. Ask Tirion to propose a minimal patch for one reproducible failure.
 4. Run the checks and SonarQube quality gate; keep the change pending if either fails.
-5. Save each completed workflow step so Omega can resume after a process stop.
+5. Save each completed workflow step in an encrypted file-backed Omega store so the CLI can resume after a process stop.
 6. Produce a morning report that links the finding, patch, verification results, and any human review needed.
 
 The agents must never auto-merge a repair. The intended handoff is a reviewable patch with checks attached.
@@ -28,12 +28,18 @@ cp .env.example .env
 npm run typecheck
 npm test
 npm run omega:validate
+npm run crew:validate
 npm run agent
+npm run crew
 ```
 
-The `agent` script runs the SDK-registered tools and skills with Gemini Flash Lite and a $0.05 estimated per-run budget cap. Override it with `NIGHTWATCH_RUN_BUDGET_USD` (maximum $0.50). `npm test`, `npm run typecheck`, and `npm run contract:check` pass. The generic `omega run` command cannot load this project's TypeScript tool implementations and still reports unresolved declarations; use `npm run agent` for the real SDK runtime. Keep provider keys in local environment/configuration only; never commit them.
+`npm run agent` is a read-only single-agent status check unless explicitly passed `--repair`. `npm run crew` is the durable Planner → Solver → Verifier workflow and is read-only by default; use `npm run crew -- --repair "<task>"` to enable one bounded Tirion edit. Only `src/api.ts` and `src/contract-audit.ts` are allowed targets. Tirion is guarded against being called again when its target already has local edits. `npm run crew:resume -- --run-id <id>` resumes a saved waiting/failed run; add `--repair` again to resume a repair-enabled checkpoint.
 
-Tirion must be the primary coding agent for the remaining implementation and must be connected to SonarQube. The user's Tirion Build default is configured to use hosted Gemini Flash Lite; its bounded repair tool falls back to OpenRouter's catalog-listed Gemma free model, then Mistral, only on quota/rate-limit or unavailable-model errors. Each repair attempt has a local estimated session cap; provider billing is controlled by the provider and can differ from Tirion's estimate. Codex was used for the initial scaffold and project setup; we will record other tools used as development continues.
+The SDK uses Gemini Flash Lite. The single-agent budget cap defaults to $0.05 per run. The workflow caps each agent run at $0.02 (configurable up to $0.05), so the three roles can each use that cap. These are local estimates and do not guarantee the provider invoice. `SONAR_PROJECT_KEY` defaults to the public project `ishitark_api-nightwatch`; read-only Sonar calls use SonarQube Cloud's public Web API. Set `NIGHTWATCH_RUN_LOG` to change the append-only timestamped event log path; the default is `runs/night-shift.log`. Checkpoints are stored under ignored `runs/private/` files. Keep provider keys in local environment/configuration only; never commit them.
+
+`npm test`, `npm run typecheck`, `npm run contract:check`, and `npm run crew:validate` pass. The generic `omega run` command cannot load this project's TypeScript tool implementations and still reports unresolved scaffold declarations; use the SDK scripts for actual runs. GitHub Actions runs typecheck, tests, and contract checks on pushes and pull requests.
+
+Tirion is the only code editor in the Solver stage. Vortex still needs to be connected in Tirion; Sonar issue and gate reads currently use the project's public Cloud API. The user's Tirion Build default is configured to use hosted Gemini Flash Lite; its bounded repair tool falls back to OpenRouter's catalog-listed Gemma free model, then Mistral, only on quota/rate-limit or unavailable-model errors. Each repair attempt has a local estimated session cap; provider billing is controlled by the provider and can differ from Tirion's estimate. Codex was used for the initial scaffold and project setup; tools used during development are recorded in the team brief.
 
 ## Team
 

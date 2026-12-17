@@ -12,6 +12,7 @@
   },
   "include": [
     "quickstart.ts",
+    "workflow.ts",
     "tools.ts",
     "skills.ts",
     "tests/**/*.ts",
