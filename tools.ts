@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { jsonObjectSchema, tool } from "@future-agi/omega-core";
+import { jsonObjectSchema, tool, type JsonObject } from "@future-agi/omega-core";
 import { runContractAudit } from "./src/contract-audit.js";
 
 const execFileAsync = promisify(execFile);
@@ -58,11 +58,13 @@ export const apiNightwatchTools = [
       evidence: { required: true, kinds: ["content_preview"], maxPreviewChars: 1800 },
       provenance: { kind: "local", source: "api-nightwatch" }
     },
-    async execute({ findingSummary, targetFile }) {
+    async execute(input): Promise<JsonObject> {
+      const payload = input as { findingSummary?: unknown; targetFile?: unknown };
+      const { findingSummary, targetFile } = payload;
       if (targetFile !== "src/api.ts") {
         return { ok: false, error: "Only src/api.ts is allowed for this repair workflow." };
       }
-      if (findingSummary.trim().length < 8 || findingSummary.length > 1200) {
+      if (typeof findingSummary !== "string" || findingSummary.trim().length < 8 || findingSummary.length > 1200) {
         return { ok: false, error: "Provide one concise finding between 8 and 1200 characters." };
       }
 
@@ -82,22 +84,40 @@ export const apiNightwatchTools = [
 
       try {
         await writeFile(promptPath, prompt, { mode: 0o600 });
-        const { stdout, stderr } = await execFileAsync("tirion", [
-          "--prompt", `@${promptPath}`,
-          "--cd", projectRoot,
-          "--format", "result-json",
-          "--prompt-permission-mode", "fail-on-ask",
-          "--timeout", "1800"
-        ], {
-          cwd: projectRoot,
-          timeout: 30 * 60 * 1000,
-          maxBuffer: 2 * 1024 * 1024,
-          env: process.env
-        });
-        return { ok: true, result: stdout.trim(), diagnostics: stderr.trim().slice(-1200) };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return { ok: false, error: message.slice(0, 1800) };
+        const providers = [
+          { profile: "google", model: "gemini-3.5-flash-lite" },
+          { profile: "openrouter", model: "google/gemma-4-31b-it:free" },
+          { profile: "mistral", model: "codestral-latest" }
+        ];
+        let lastError = "Tirion repair did not run.";
+        for (const provider of providers) {
+          try {
+            const { stdout, stderr } = await execFileAsync("tirion", [
+              "--prompt", `@${promptPath}`,
+              "--cd", projectRoot,
+              "--build-provider-profile", provider.profile,
+              "--build-base-model", provider.model,
+              "--format", "result-json",
+              "--prompt-permission-mode", "fail-on-ask",
+              "--timeout", "1800"
+            ], {
+              cwd: projectRoot,
+              timeout: 30 * 60 * 1000,
+              maxBuffer: 2 * 1024 * 1024,
+              env: { ...process.env, TIRION_SESSION_COST_CAP_USD: "0.05" }
+            });
+            return { ok: true, provider: provider.profile, result: stdout.trim(), diagnostics: stderr.trim().slice(-1200) };
+          } catch (error) {
+            const commandError = error as Error & { stderr?: string; stdout?: string };
+            const message = [commandError.message, commandError.stderr]
+              .filter(Boolean)
+              .join("\n") || String(error);
+            lastError = message.slice(0, 1800);
+            const quotaOrModelError = /quota|rate.?limit|resource.?exhausted|model.*not found|no longer available|429/i.test(message);
+            if (!quotaOrModelError) break;
+          }
+        }
+        return { ok: false, error: lastError };
       } finally {
         await rm(promptDir, { recursive: true, force: true });
       }
