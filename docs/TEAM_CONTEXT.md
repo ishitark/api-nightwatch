@@ -43,7 +43,7 @@ Official sources: [Rules](https://www.wemakedevs.org/hackathons/nightshift/rules
 
 - User and Rohan are the two teammates. Each must register on WeMakeDevs.
 - The user's machine has Ubuntu, Node.js 24.21.0, npm 11.19.0, Git 2.34.1, and Codex CLI 0.175.0.
-- Omega CLI 1.4.2 was invoked with `npx` and used to scaffold this repo. Tirion is not installed yet.
+- Omega CLI 1.4.2 was invoked with `npx` and used to scaffold this repo. Tirion CLI 0.5.0.983 is now installed in user space (CLI only; no shell startup edits). The release signature verified. A hosted model provider is not configured yet; Git 2.34.1 also triggers Tirion's checkpoint-integrity warning (Tirion recommends Git 2.42+).
 - The user asked for a detailed continuation history in `~/Downloads/nightwatchhistory.md`, updated at end of day so another coding agent can continue. GitHub owner: `ishitark`; teammate: Rohan (`rohanrawlo`).
 
 ## Current build status
@@ -55,7 +55,8 @@ Official sources: [Rules](https://www.wemakedevs.org/hackathons/nightshift/rules
 - Public GitHub repository is live at https://github.com/ishitark/api-nightwatch. Collaborator invitation with write access was sent to `rohanrawlo` on Dec 17, 2026; Rohan must accept it. The repository is public, so anyone can view the code and team brief.
 - Official rules and scorecard rechecked on Dec 17, 2026. The repo is eligible in direction, but not yet qualified for judging or positioned strongly for the $1,500 Best use of both tools prize. Tirion must be the primary coding agent; Codex was used for the initial scaffold and is disclosed in README.
 - `LICENSE` now contains the Apache-2.0 license text.
-- Still outstanding: Tirion-led substantive implementation, SonarQube Cloud project and passing main-branch gate, live Sonar issue integration, multiple Omega agent roles/handoffs, durable checkpoint/restart proof, unattended six-hour run with genuine timestamped `runs/` log, <=3-minute demo, and feedback form.
+- Tirion has not yet produced substantive code. A local Ollama plan attempt was stopped at the user's direction because it was too slow; it made no edits. User asked to inspect TripPilot's local configuration for hosted provider options; never print or commit key values.
+- Still outstanding: hosted provider selection, Tirion-led substantive implementation, SonarQube Cloud project and passing main-branch gate, live Sonar issue integration, multiple Omega agent roles/handoffs, durable checkpoint/restart proof, unattended six-hour run with genuine timestamped `runs/` log, <=3-minute demo, and feedback form.
 - The current one-shot API audit is too narrow for a meaningful six-hour unattended job. Strengthen it into a real recurring API-contract PR/CI watcher that reads real SonarQube findings, delegates bounded repairs to Tirion, and blocks completion until the unchanged quality gate passes. Do not manufacture tasks or logs.
 - Registration must be verified for both teammates; the official site says every team member must register. Rohan's GitHub invite is still pending acceptance.
 - `.omega/` local metadata is ignored; never submit generated metadata as real run evidence.
