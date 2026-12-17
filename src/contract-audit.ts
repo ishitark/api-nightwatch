@@ -37,7 +37,11 @@ function operationsFromSpec(spec: OpenApi): Map<string, { path: string; method: 
 }
 
 function fillPath(path: string): string {
-  return path.replace(/\{([^}]+)\}/g, (_match, name: string) => encodeURIComponent(`${name}-demo`));
+  return path.split("/").map((segment) => {
+    if (!segment.startsWith("{") || !segment.endsWith("}")) return segment;
+    const name = segment.slice(1, -1);
+    return encodeURIComponent(`${name}-demo`);
+  }).join("/");
 }
 
 function typeMatches(value: Json | undefined, type: string | undefined): boolean {

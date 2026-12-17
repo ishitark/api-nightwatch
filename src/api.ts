@@ -45,7 +45,12 @@ export const apiRoutes: ApiRoute[] = [
 function routePattern(template: string): RegExp {
   const escaped = template
     .split("/")
-    .map((segment) => segment.startsWith("{") && segment.endsWith("}") ? "[^/]+" : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .map((segment) => {
+      if (segment.startsWith("{") && segment.endsWith("}")) {
+        return "[^/]+";
+      }
+      return segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    })
     .join("/");
   return new RegExp(`^${escaped}/?$`);
 }
@@ -64,7 +69,10 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     return;
   }
 
-  const names = [...route.path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]!);
+  const names = route.path
+    .split("/")
+    .filter((segment) => segment.startsWith("{") && segment.endsWith("}"))
+    .map((segment) => segment.slice(1, -1));
   const values = pathname.split("/").filter(Boolean);
   const templateParts = route.path.split("/").filter(Boolean);
   const params: Record<string, string> = {};
