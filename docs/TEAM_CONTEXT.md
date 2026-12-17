@@ -43,32 +43,34 @@ Official sources: [Rules](https://www.wemakedevs.org/hackathons/nightshift/rules
 
 - User and Rohan are the two teammates. Each must register on WeMakeDevs.
 - The user's machine has Ubuntu, Node.js 24.21.0, npm 11.19.0, Git 2.34.1, and Codex CLI 0.175.0.
-- Omega CLI 1.4.2 was invoked with `npx` and used to scaffold this repo. Tirion CLI 0.5.0.983 is now installed in user space (CLI only; no shell startup edits). The release signature verified. A hosted model provider is not configured yet; Git 2.34.1 also triggers Tirion's checkpoint-integrity warning (Tirion recommends Git 2.42+).
+- Omega CLI 1.4.2 was invoked with `npx` and used to scaffold this repo. Tirion CLI 0.5.0.983 is installed in user space (CLI only; no shell startup edits); the release signature verified. Tirion Build now defaults to hosted Gemini 3.5 Flash Lite; the local Ollama profile is disabled. Git 2.34.1 triggers Tirion's checkpoint-integrity warning (Tirion recommends Git 2.42+).
 - The user asked for a detailed continuation history in `~/Downloads/nightwatchhistory.md`, updated at end of day so another coding agent can continue. GitHub owner: `ishitark`; teammate: Rohan (`rohanrawlo`).
 
 ## Current build status
 
 - Project directory: `api-nightwatch/` in the shared Codex workspace.
 - Omega 1.4.2 scaffold is tailored to API Nightwatch; `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` are pinned at 1.4.2.
-- A minimal Call Assist API, OpenAPI contract, live HTTP contract auditor, and three bounded Omega tools are implemented. The demo API currently has one deliberate contract drift (`nextAction` missing from summary response).
-- `omega.agent.json`, `omega.workflow.json`, `tools.ts`, and `skills.ts` are customized for the project. Tool/TypeScript validation and live runs are still pending.
+- A minimal Call Assist API, OpenAPI contract, live HTTP contract auditor, and three bounded Omega tools are implemented. Tirion repaired the sample API's required `nextAction` field; the source now conforms.
+- `quickstart.ts` runs the real `OmegaRuntime` SDK with the Gemini provider, registered TypeScript tools, registered skills, and a bounded per-run spend estimate. `npm run agent` is the supported SDK entry point; generic `omega run --spec` still cannot load the project's TypeScript implementations and warns about unresolved scaffold capability declarations.
+- The auditor dynamically reloads `src/api.ts` on each pass so Omega verification sees edits Tirion made earlier in the same process. A real end-to-end run found the missing field, delegated a single-file patch to Tirion, and returned `verify_api_contract.passed: true` with zero findings.
+- Added Node's built-in test runner checks for contract compliance, the summary field, and 404 behavior.
 - Public GitHub repository is live at https://github.com/ishitark/api-nightwatch. Collaborator invitation with write access was sent to `rohanrawlo` on Dec 17, 2026; Rohan must accept it. The repository is public, so anyone can view the code and team brief.
 - Official rules and scorecard rechecked on Dec 17, 2026. The repo is eligible in direction, but not yet qualified for judging or positioned strongly for the $1,500 Best use of both tools prize. Tirion must be the primary coding agent; Codex was used for the initial scaffold and is disclosed in README.
 - `LICENSE` now contains the Apache-2.0 license text.
-- Tirion's first hosted build attempt on Gemini 2.5 Flash Lite was rejected because Google has retired that model for new users. The recommended Gemini 3.5 Flash Lite run made limited edits, then stopped at a local $0.05 session cost cap before finishing. Tirion estimated about $0.04 of usage; Google's actual charge was not reported, so the billed amount is unknown. No secrets were printed or committed.
-- Still outstanding: hosted provider selection, Tirion-led substantive implementation, SonarQube Cloud project and passing main-branch gate, live Sonar issue integration, multiple Omega agent roles/handoffs, durable checkpoint/restart proof, unattended six-hour run with genuine timestamped `runs/` log, <=3-minute demo, and feedback form.
+- Tirion's first hosted build attempt on Gemini 2.5 Flash Lite was rejected because Google retired that model for new users. The replacement Gemini 3.5 Flash Lite works. A later end-to-end Omega → Tirion → Omega run completed successfully; Tirion edited only `src/api.ts`, and Omega verified the repair. Tirion's local estimate for that repair session was about $0.01 and the Omega run estimate about $0.004; actual provider billing was not reported. No secrets were printed or committed.
+- Kiro's prize assessment is in `/home/dnif/Downloads/nightwatch-prize-assessment.md`. Its Dec 17 15:40 IST snapshot was read and compared with the official rules. Its assessment remains correct that the hard gates are unmet and recommends evolving API Nightwatch into a Sonar-driven PR/CI watcher with planner/solver/verifier roles; its score and win probability are subjective estimates. The SDK runtime and real Tirion handoff have progressed since its snapshot.
+- Still outstanding: SonarQube Cloud project and passing main-branch gate, Vortex connection in Tirion, live Sonar issue integration, multiple Omega agent roles/handoffs, durable checkpoint/restart proof, unattended six-hour run with genuine timestamped `runs/` log, <=3-minute demo, and feedback form. Sonar login is awaiting the user to complete GitHub authentication and authorize SonarQube Cloud in the browser.
 - The current one-shot API audit is too narrow for a meaningful six-hour unattended job. Strengthen it into a real recurring API-contract PR/CI watcher that reads real SonarQube findings, delegates bounded repairs to Tirion, and blocks completion until the unchanged quality gate passes. Do not manufacture tasks or logs.
-- Baseline and follow-up checks on Dec 17: `npm run contract:audit` succeeds and finds one expected missing `nextAction` on GET `/v1/calls/{callId}/summary`; `npm run workflow:validate` passes; `npm run typecheck` now passes after narrowing repair-tool input and returning Omega-compatible JSON. `npm run omega:validate` accepts the spec but still warns the 3 tools and 3 skills are unresolved in `omega.capabilities.json`; the CLI `omega run` path is still blocked.
+- Latest verification on Dec 17: `npm test` passes (3 tests), `npm run typecheck` passes, and `npm run contract:check` passes with 3 operations and zero findings. `npm run omega:validate` accepts the spec but still warns the 3 tools and 3 skills are unresolved in `omega.capabilities.json`; the generic CLI `omega run` path is still blocked.
 - Tirion's user-level Build default is now hosted Google Gemini Flash Lite. Credentials for Google, OpenRouter, and Mistral were stored in Tirion's protected User credential store, not in the repository. A bounded fallback order (Google → OpenRouter's catalog-listed Gemma free model → Mistral) is implemented for Tirion repair calls on quota/rate-limit or unavailable-model errors. Each provider attempt uses a $0.05 local estimated session cap; actual provider billing is not guaranteed by this cap. Do not use local Ollama.
 - Registration must be verified for both teammates; the official site says every team member must register. Rohan's GitHub invite is still pending acceptance.
 - `.omega/` local metadata is ignored; never submit generated metadata as real run evidence.
 
 ## Next steps
 
-1. Publish the initial API Nightwatch repository and invite `rohanrawlo` as collaborator.
-2. Review the Omega workflow and generated support files; remove stale generic artifacts and validate agent/tool/workflow configurations (with explicit user request to run checks/tests before doing so).
-3. Implement durable checkpoints and actual stop/restart recovery.
-4. Install/configure Tirion and a model provider; connect the public repo to SonarQube without exposing secrets.
-5. Run a genuine six-hour unattended workload and capture real evidence.
-6. Record the actual results, prepare a <=3-minute demo, and submit the feedback form by Dec 23, 11:59 PM IST.
-7. Update this file and `~/Downloads/nightwatchhistory.md` at meaningful milestones and end of day.
+1. Resume Sonar setup when the user completes the pending GitHub sign-in/authorization in the browser; create the SonarQube Cloud project, connect Vortex in Tirion, and confirm the unchanged gate on main.
+2. Follow Kiro's recommended PR/CI-watcher direction: planner reads real Sonar issues and CI results, solver delegates one scoped change to Tirion, verifier requires both contract checks and the unchanged Sonar gate, and the result stays a human-reviewed PR.
+3. Replace the one-shot runner with a durable Omega planner/solver/verifier workflow using a persistent run store and genuine timestamped `runs/` log. Rehearse forced stop/restart before the six-hour run.
+4. Confirm both teammates are registered on WeMakeDevs and Rohan accepts the pending GitHub invite.
+5. Run a genuine six-hour unattended workload, capture truthful evidence, prepare a <=3-minute demo, and complete the feedback form by Dec 23, 11:59 PM IST.
+6. Update this file and `~/Downloads/nightwatchhistory.md` at meaningful milestones and end of day.

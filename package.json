@@ -8,10 +8,11 @@
   "scripts": {
     "dev": "omega dev",
     "start": "omega dev --no-open",
-    "agent": "omega run --spec omega.agent.json",
+    "agent": "node --env-file-if-exists=.env --import tsx quickstart.ts",
     "api": "tsx src/api.ts",
     "contract:audit": "tsx src/contract-audit.ts",
     "contract:check": "tsx src/contract-audit.ts --strict",
+    "test": "node --import tsx --test tests/contract-audit.test.ts",
     "typecheck": "tsc --noEmit",
     "omega:validate": "omega validate --spec omega.agent.json --json",
     "workflow:validate": "omega workflow validate omega.workflow.json --json",

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { pathToFileURL } from "node:url";
-import { createSupportApiServer, apiRoutes, type Json } from "./api.js";
+import type { Json } from "./api.js";
 
 type OpenApi = {
   paths: Record<string, Record<string, {
@@ -78,6 +78,11 @@ async function reservePort(): Promise<number> {
 }
 
 export async function runContractAudit(): Promise<{ checkedAt: string; operationsChecked: number; findings: Finding[] }> {
+  // A repair may edit api.ts during this process. Bypass Node's module cache so verification
+  // inspects the saved source revision rather than the pre-repair module instance.
+  const apiModuleUrl = new URL("./api.js", import.meta.url);
+  apiModuleUrl.searchParams.set("audit", String(Date.now()));
+  const { createSupportApiServer, apiRoutes } = await import(apiModuleUrl.href) as typeof import("./api.js");
   const spec = JSON.parse(await readFile(new URL("../contracts/openapi.json", import.meta.url), "utf8")) as OpenApi;
   const expected = operationsFromSpec(spec);
   const actual = new Map(apiRoutes.map((route) => [`${route.method} ${route.path}`, route]));

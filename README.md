@@ -4,7 +4,7 @@ An Omega agent crew for overnight API contract maintenance. API Nightwatch focus
 
 ## Current status
 
-This project was started during Night Shift on December 17, 2026. It currently contains a sample API and contract auditor; the unattended Omega workflow, SonarQube integration, and recovery demo are still in progress. No real six-hour run has been recorded; generated scaffold metadata is not run evidence. The first bounded Tirion build attempt fixed the TypeScript errors, while the Omega CLI still reports unresolved capability declarations.
+This project was started during Night Shift on December 17, 2026. It contains a sample API, a live OpenAPI contract auditor, and an SDK-backed Omega run with registered tools and skills. Tirion repaired the sample's missing `nextAction`; Omega reloaded the edited module and verified zero remaining findings. The SonarQube integration, durable multi-agent workflow, recovery demo, and six-hour run are still in progress. No six-hour or restart evidence has been recorded.
 
 ## Intended workflow
 
@@ -23,12 +23,15 @@ Requirements: Node.js 22.18 or newer, npm, and Git.
 
 ```sh
 npm install
+cp .env.example .env
+# add GOOGLE_API_KEY to .env
 npm run typecheck
+npm test
 npm run omega:validate
-npm run dev
+npm run agent
 ```
 
-Connect a model with `omega setup` before using model-backed runs. Keep provider keys in local environment/configuration only; never commit them.
+The `agent` script runs the SDK-registered tools and skills with Gemini Flash Lite and a $0.05 estimated per-run budget cap. Override it with `NIGHTWATCH_RUN_BUDGET_USD` (maximum $0.50). `npm test`, `npm run typecheck`, and `npm run contract:check` pass. The generic `omega run` command cannot load this project's TypeScript tool implementations and still reports unresolved declarations; use `npm run agent` for the real SDK runtime. Keep provider keys in local environment/configuration only; never commit them.
 
 Tirion must be the primary coding agent for the remaining implementation and must be connected to SonarQube. The user's Tirion Build default is configured to use hosted Gemini Flash Lite; its bounded repair tool falls back to OpenRouter's catalog-listed Gemma free model, then Mistral, only on quota/rate-limit or unavailable-model errors. Each repair attempt has a local estimated session cap; provider billing is controlled by the provider and can differ from Tirion's estimate. Codex was used for the initial scaffold and project setup; we will record other tools used as development continues.
 

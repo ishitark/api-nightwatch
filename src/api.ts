@@ -20,7 +20,8 @@ export const apiRoutes: ApiRoute[] = [
       body: {
         callId,
         summary: "Customer asked to update the billing contact.",
-        sentiment: "neutral"
+        sentiment: "neutral",
+        nextAction: "Verify account credentials before updating billing info."
       }
     })
   },
