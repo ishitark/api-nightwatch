@@ -52,7 +52,7 @@ Official sources: [Rules](https://www.wemakedevs.org/hackathons/nightshift/rules
 - Omega 1.4.2 scaffold is tailored to API Nightwatch; `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` are pinned at 1.4.2.
 - A minimal Call Assist API, OpenAPI contract, live HTTP contract auditor, and three bounded Omega tools are implemented. The demo API currently has one deliberate contract drift (`nextAction` missing from summary response).
 - `omega.agent.json`, `omega.workflow.json`, `tools.ts`, and `skills.ts` are customized for the project. Tool/TypeScript validation and live runs are still pending.
-- GitHub CLI is authenticated as `ishitark`. Rohan’s username is `rohanrawlo`; repository creation and collaborator invitation are in progress.
+- Public GitHub repository is live at https://github.com/ishitark/api-nightwatch. Collaborator invitation with write access was sent to `rohanrawlo` on Dec 17, 2026; Rohan must accept it. The repository is public, so anyone can view the code and team brief.
 - Tirion installation, real model setup, SonarQube project, and genuine six-hour run remain outstanding.
 - `.omega/` local metadata is ignored; never submit generated metadata as real run evidence.
 
