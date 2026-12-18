@@ -38,6 +38,8 @@ npm run crew:watch
 
 After a run finishes, generate a human-readable morning report from its JSONL log with `npm run report -- --input runs/night-shift.log`. Add `--output runs/morning-report.md` to create a new report file (the command refuses to overwrite an existing file). The report includes the watch timeline, cycle outcomes, recorded tool summaries, the latest recorded Sonar gate, and a human-review reminder. It labels a six-hour run only when the log contains a finished six-hour window, at least six completed cycles, no recorded failures, and no stop request. It explicitly says the log cannot prove that nobody interacted with the machine or establish contest eligibility by itself.
 
+The [Night Shift demo plan](docs/demo-script.md) keeps the required walkthrough under three minutes and lists the evidence to capture for Tirion/Vortex, Omega, the six-hour log, the recovery rehearsal, and the morning report. It is a recording plan, not a claim that those shots have already been captured.
+
 The SDK uses Gemini Flash Lite. The single-agent budget cap defaults to $0.05 per run. The workflow caps each agent run at $0.02 (configurable up to $0.05), so the three roles can each use that cap. These are local estimates and do not guarantee the provider invoice. `SONAR_PROJECT_KEY` defaults to the public submission project `ishitark_api-nightwatch`; read-only Sonar calls use SonarQube Cloud's public Web API. Set `NIGHTWATCH_RUN_LOG` to change the append-only timestamped event log path; the default is `runs/night-shift.log`. Checkpoints are stored under ignored `runs/private/` files. Keep provider keys in local environment/configuration only; never commit them.
 
 ### Separate target repository
