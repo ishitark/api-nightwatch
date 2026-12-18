@@ -108,6 +108,7 @@ const app = createOmega({
   skills,
   agents: [planner, solver, verifier],
   defaultAgent: planner.spec.id,
+  askAgents: false,
   streaming: "off",
   spendBudget: {
     maxRunUsd: spendPerAgentRunUsd,

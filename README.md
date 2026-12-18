@@ -15,7 +15,7 @@ This project was started during Night Shift on December 17, 2026. It contains a 
 5. Save each completed workflow step in an encrypted file-backed Omega store so the CLI can resume after a process stop.
 6. Produce a morning report that links the finding, patch, verification results, and any human review needed.
 
-The agents must never auto-merge a repair. The intended handoff is a reviewable patch with checks attached.
+The agents must never auto-merge a repair. Omega's implicit `ask_agent` delegation is disabled so the Planner, Tirion Solver and Verifier run only in the explicit, checkpointed workflow order. The intended handoff is a reviewable patch with checks attached.
 
 ## Local setup
 
