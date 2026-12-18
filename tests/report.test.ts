@@ -57,3 +57,13 @@ test("morning report redacts credential-like strings and rejects malformed JSONL
   assert.match(report, /api_key=\[redacted\]/);
   assert.throws(() => renderMorningReport("not json"), /Invalid JSONL at line 1/);
 });
+
+test("morning report redacts credential-like strings from the Sonar gate summary", () => {
+  const report = renderMorningReport(JSON.stringify({
+    timestamp: "2026-12-18T05:00:00.000Z", kind: "workflow.step.finished", nodeId: "verifier",
+    toolCalls: [{ name: "verify_sonar_quality_gate", ok: true, summary: "gate OK; api_key=supersecret; passed=true; current=true" }]
+  }));
+
+  assert.doesNotMatch(report, /supersecret/);
+  assert.match(report, /Sonar gate:\*\* passed for a current clean revision — gate OK; api_key=\[redacted\]/);
+});
