@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { jsonObjectSchema, tool, type JsonObject } from "@future-agi/omega-core";
 import { runContractAudit } from "./src/contract-audit.js";
-import { isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext, sonarIssueSearchScope } from "./target.js";
+import { allowedRepairFiles, isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext, sonarIssueSearchScope } from "./target.js";
 
 const execFileAsync = promisify(execFile);
 const projectRoot = resolve(import.meta.dirname);
@@ -179,7 +179,7 @@ export const apiNightwatchTools = [
   }),
   tool({
     name: "ask_tirion_to_repair",
-    description: "Ask Tirion to propose a minimal fix for one evidenced API or Sonar finding. Only src/api.ts or src/contract-audit.ts is allowed; the tool does not commit, push, or merge.",
+    description: "Ask Tirion to propose a minimal fix for one evidenced API or Sonar finding. Only src/api.ts or src/contract-audit.ts and their known test files may change; the tool does not commit, push, or merge.",
     inputSchema: repairInput,
     annotations: {
       title: "Repair one API drift finding with Tirion",
@@ -197,16 +197,28 @@ export const apiNightwatchTools = [
       }
       const payload = input as { findingSummary?: unknown; targetFile?: unknown };
       const { findingSummary, targetFile } = payload;
-      if (targetFile !== "src/api.ts" && targetFile !== "src/contract-audit.ts") {
+      const allowedFiles = allowedRepairFiles(String(targetFile));
+      if (!allowedFiles) {
         return { ok: false, error: "Only src/api.ts or src/contract-audit.ts is allowed for this repair workflow." };
       }
       if (typeof findingSummary !== "string" || findingSummary.trim().length < 8 || findingSummary.length > 1200) {
         return { ok: false, error: "Provide one concise finding between 8 and 1200 characters." };
       }
       const target = await getTargetContext();
-      const { stdout: targetStatus } = await execFileAsync("git", ["status", "--porcelain", "--", targetFile], { cwd: target.root });
+      const existingAllowedFiles = (await Promise.all(allowedFiles.map(async (file) => {
+        try {
+          await access(join(target.root, file));
+          return file;
+        } catch {
+          return undefined;
+        }
+      }))).filter((file): file is string => file !== undefined);
+      if (!existingAllowedFiles.includes(String(targetFile))) {
+        return { ok: false, error: `The configured target does not contain ${String(targetFile)}.` };
+      }
+      const { stdout: targetStatus } = await execFileAsync("git", ["status", "--porcelain", "--", ...existingAllowedFiles], { cwd: target.root });
       if (targetStatus.trim()) {
-        return { ok: false, error: `Tirion was not run because ${targetFile} already has local changes. Verify the existing patch before delegating again.` };
+        return { ok: false, error: `Tirion was not run because one or more allowed source or test files already have local changes. Verify the existing patch before delegating again.` };
       }
 
       const promptDir = await mkdtemp(join(tmpdir(), "api-nightwatch-tirion-"));
@@ -214,7 +226,7 @@ export const apiNightwatchTools = [
       const prompt = [
         "You are the repair worker for API Nightwatch.",
         "Fix only the single reproducible API or Sonar finding below.",
-        `Edit only ${targetFile} in the configured target repository ${basename(target.root)}. Do not change the OpenAPI contract or Sonar quality gate to hide the finding.`,
+        `Edit only these existing files in the configured target repository ${basename(target.root)}: ${existingAllowedFiles.join(", ")}. Change supporting tests only when needed to assert the corrected behavior. Do not create files or change the OpenAPI contract or Sonar quality gate to hide the finding.`,
         "Do not commit, push, merge, install packages, or edit any other file.",
         "After the smallest safe change, run npm run typecheck, npm test, and npm run contract:check, and report exact results.",
         "If you cannot safely fix it, make no change and explain why.",

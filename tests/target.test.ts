@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext, sonarIssueSearchScope } from "../target.js";
+import { allowedRepairFiles, isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext, sonarIssueSearchScope } from "../target.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -68,4 +68,10 @@ test("Sonar pull request gate passes only for the clean, exact PR revision", () 
 test("Sonar issue queries use the configured PR scope instead of stale main findings", () => {
   assert.deepEqual(sonarIssueSearchScope("1"), { pullRequest: "1" });
   assert.deepEqual(sonarIssueSearchScope(undefined), { branch: "main" });
+});
+
+test("bounded repairs allow only the implementation and its known test files", () => {
+  assert.deepEqual(allowedRepairFiles("src/api.ts"), ["src/api.ts", "src/api.test.ts", "src/auditor.test.ts", "tests/api.test.ts", "tests/contract-audit.test.ts"]);
+  assert.deepEqual(allowedRepairFiles("src/contract-audit.ts"), ["src/contract-audit.ts", "src/contract-audit.test.ts", "src/auditor.test.ts", "tests/contract-audit.test.ts", "tests/api.test.ts"]);
+  assert.equal(allowedRepairFiles("package.json"), undefined);
 });

@@ -100,3 +100,13 @@ export function sonarIssueSearchScope(pullRequestNumber?: string): { pullRequest
   const number = pullRequestNumber?.trim();
   return number ? { pullRequest: number } : { branch: "main" };
 }
+
+export function allowedRepairFiles(targetFile: string): string[] | undefined {
+  if (targetFile === "src/api.ts") {
+    return [targetFile, "src/api.test.ts", "src/auditor.test.ts", "tests/api.test.ts", "tests/contract-audit.test.ts"];
+  }
+  if (targetFile === "src/contract-audit.ts") {
+    return [targetFile, "src/contract-audit.test.ts", "src/auditor.test.ts", "tests/contract-audit.test.ts", "tests/api.test.ts"];
+  }
+  return undefined;
+}
