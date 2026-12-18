@@ -75,6 +75,11 @@ export function renderMorningReport(source: string): string {
   })));
   const gateResults = toolResults.filter((item) => item.name === "verify_sonar_quality_gate");
   const latestGate = gateResults.at(-1);
+  const gateSummary = latestGate?.summary ?? "";
+  const gatePassed = latestGate?.ok === true &&
+    /(?:^|; )passed=true(?:;|$)/.test(gateSummary) &&
+    /(?:^|; )current=true(?:;|$)/.test(gateSummary) &&
+    !/targetPassed=false(?:;|$)/.test(gateSummary);
   const tirionResults = toolResults.filter((item) => item.name === "ask_tirion_to_repair");
   const attention = failures.length
     ? `${failures.length} cycle(s) failed. Inspect the corresponding timestamps and workflow events before approving any change.`
@@ -103,7 +108,7 @@ export function renderMorningReport(source: string): string {
     `**Shift:** ${formatTime(started?.timestamp)}${finished ? ` to ${formatTime(finished.timestamp)}` : " (no finished event recorded)"}`,
     `**Run telemetry:** ${sixHourTelemetry ? "Six-hour window recorded with at least six completed cycles and zero recorded cycle failures." : "The log does not establish a clean six-hour run."}`,
     `**Cycles:** ${cycles.length} completed${failures.length ? `; ${failures.length} failed` : "; none failed"}${finished ? ` (watch recorded ${finished.cycles ?? "?"} total)` : ""}`,
-    `**Sonar gate:** ${latestGate ? `${latestGate.ok ? "passed" : "not passed"} — ${latestGate.summary}` : "No gate result recorded."}`,
+    `**Sonar gate:** ${latestGate ? `${gatePassed ? "passed for a current clean revision" : "not confirmed as passing"} — ${latestGate.summary}` : "No gate result recorded."}`,
     "",
     "## What happened",
     ...(timeline.length ? timeline : ["- No watch lifecycle events were recorded."]),

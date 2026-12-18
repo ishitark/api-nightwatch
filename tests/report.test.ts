@@ -18,9 +18,20 @@ test("morning report distinguishes a clean six-hour telemetry record from eligib
   const report = renderMorningReport(records.map((record) => JSON.stringify(record)).join("\n"));
 
   assert.match(report, /Six-hour window recorded with at least six completed cycles/);
-  assert.match(report, /Sonar gate:\*\* passed/);
+  assert.match(report, /Sonar gate:\*\* passed for a current clean revision/);
   assert.match(report, /cannot prove that nobody interacted/);
   assert.match(report, /Review the raw log/);
+});
+
+test("morning report does not confuse a successful Sonar API call with a passing gate", () => {
+  const records = [
+    { timestamp: "2026-12-18T05:00:00.000Z", kind: "workflow.step.finished", nodeId: "verifier", toolCalls: [
+      { name: "verify_sonar_quality_gate", ok: true, summary: "gate ERROR; passed=false; current=true" }
+    ] }
+  ];
+  const report = renderMorningReport(records.map((record) => JSON.stringify(record)).join("\n"));
+
+  assert.match(report, /Sonar gate:\*\* not confirmed as passing/);
 });
 
 test("morning report keeps incomplete or failed runs visibly incomplete", () => {
