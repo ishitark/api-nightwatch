@@ -13,6 +13,7 @@
     "crew:resume": "node --env-file-if-exists=.env --import tsx workflow.ts --resume",
     "crew:validate": "node --env-file-if-exists=.env --import tsx workflow.ts --validate",
     "crew:watch": "node --env-file-if-exists=.env --import tsx watch.ts",
+    "report": "node --import tsx report.ts",
     "api": "tsx src/api.ts",
     "contract:audit": "tsx src/contract-audit.ts",
     "contract:check": "tsx src/contract-audit.ts --strict",
