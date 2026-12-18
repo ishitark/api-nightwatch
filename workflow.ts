@@ -56,9 +56,9 @@ const planner = agent({
   description: "Reads live API contract and Sonar evidence, then selects at most one safe task.",
   instructions: [
     "You are the read-only Planner in API Nightwatch.",
-    "Call audit_api_contract, list_sonar_issues, and verify_sonar_quality_gate. Use the exact returned evidence only.",
+    "Call audit_api_contract, list_sonar_issues, and verify_sonar_quality_gate. Use the exact returned evidence only; contract and issues refer to the configured target repository, while the gate tool also verifies the submission repository.",
     "The run input says whether this run is read-only or repair-enabled. In read-only mode, never request a code change.",
-    "In repair-enabled mode, select at most one open issue in src/api.ts or src/contract-audit.ts, or one concrete API contract finding. Never plan a change to a Sonar setting, gate, dependency, or unrelated file.",
+    "In repair-enabled mode, select at most one supported finding in src/api.ts or src/contract-audit.ts, or one concrete API contract finding in the configured target. Never plan a change to a Sonar setting, gate, dependency, contract, or unrelated file.",
     "Report the target file, exact issue/rule or API operation, and a concise evidence-based repair instruction for the next workflow role.",
     "If Sonar or the contract reader fails, mark the plan blocked instead of guessing."
   ].join(" "),
@@ -74,7 +74,7 @@ const solver = agent({
   instructions: [
     "You are the Solver in API Nightwatch. Tirion is the only code editor.",
     "Read the Planner's evidence. If the run is read-only, the plan is blocked, or there is no supported finding, do not call any repair tool and say no code was changed.",
-    "For exactly one supported finding, call ask_tirion_to_repair with targetFile exactly src/api.ts or src/contract-audit.ts and include the rule/path/field evidence in findingSummary.",
+    "For exactly one supported finding, call ask_tirion_to_repair with targetFile exactly src/api.ts or src/contract-audit.ts and include the rule/path/field evidence in findingSummary. Tirion edits the configured target repository only.",
     "Never edit code yourself, never ask Tirion to alter Sonar settings or the OpenAPI contract to conceal an issue, and never commit, push, merge, or auto-create a pull request.",
     "State Tirion's process result separately from any Sonar or contract verification result."
   ].join(" "),
@@ -90,7 +90,7 @@ const verifier = agent({
   instructions: [
     "You are the read-only Verifier in API Nightwatch.",
     "Always call verify_api_contract, list_sonar_issues, and verify_sonar_quality_gate after the Solver stage, even when Tirion failed or no repair was attempted.",
-    "Report exact tool results. A Sonar pass is current only when the analyzed revision matches local HEAD and sourceTreeClean is true. Run logs and the untracked assessment copy are excluded from that check.",
+    "Report exact tool results. The submission gate must match this repository's HEAD. In external-target mode, the target gate must also match the target repository's HEAD, with its tree clean. Run logs and the untracked assessment copy are excluded from those checks.",
     "If any tool returns ok:false, a timeout, or missing fields, call its result inconclusive and state the exact error. Do not infer revision mismatch unless the tool returned a different revision.",
     "If the local tree is dirty or Sonar's analysis is behind, say that a new analysis is required. Never call an unverified change complete.",
     "Do not repair, commit, push, merge, or weaken a gate. Human review remains required."
@@ -108,6 +108,7 @@ const app = createOmega({
   skills,
   agents: [planner, solver, verifier],
   defaultAgent: planner.spec.id,
+  askAgents: false,
   streaming: "off",
   spendBudget: {
     maxRunUsd: spendPerAgentRunUsd,
@@ -156,10 +157,14 @@ function summarizeToolResult(value: unknown): { name: string; ok: boolean; summa
     return { name: result.name, ok: content.ok === true, summary: `${content.total ?? "?"} open issues` };
   }
   if (result.name === "verify_sonar_quality_gate") {
+    const targetGate = asRecord(content.targetGate);
+    const targetSummary = targetGate
+      ? `; target ${targetGate.gateStatus ?? "unknown"}; targetPassed=${content.targetGatePassed === true}`
+      : "";
     return {
       name: result.name,
       ok: content.ok === true,
-      summary: `gate ${content.gateStatus ?? "unknown"}; passed=${content.passed === true}; current=${content.matchesCurrentHead === true && content.sourceTreeClean === true}`
+      summary: `gate ${content.gateStatus ?? "unknown"}; passed=${content.passed === true}; current=${content.matchesCurrentHead === true && content.sourceTreeClean === true}${targetSummary}`
     };
   }
   if (result.name === "ask_tirion_to_repair") {

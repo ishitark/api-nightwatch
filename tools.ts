@@ -1,18 +1,32 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { jsonObjectSchema, tool, type JsonObject } from "@future-agi/omega-core";
 import { runContractAudit } from "./src/contract-audit.js";
+import { allowedRepairFiles, isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext, sonarIssueSearchScope } from "./target.js";
 
 const execFileAsync = promisify(execFile);
 const projectRoot = resolve(import.meta.dirname);
 const sonarProjectKey = process.env.SONAR_PROJECT_KEY ?? "ishitark_api-nightwatch";
+const submissionPullRequestNumber = process.env.NIGHTWATCH_SUBMISSION_PULL_REQUEST?.trim();
+const targetSonarProjectKey = process.env.NIGHTWATCH_TARGET_SONAR_PROJECT_KEY?.trim();
+const targetPullRequestNumber = process.env.NIGHTWATCH_TARGET_PULL_REQUEST?.trim();
+const configuredTargetDirectory = process.env.NIGHTWATCH_TARGET_DIR?.trim();
 const sonarApiBase = "https://sonarcloud.io/api";
 
 if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(sonarProjectKey)) {
   throw new Error("SONAR_PROJECT_KEY contains unsupported characters.");
+}
+if (submissionPullRequestNumber && !/^\d{1,10}$/.test(submissionPullRequestNumber)) {
+  throw new Error("NIGHTWATCH_SUBMISSION_PULL_REQUEST must be a decimal pull request number.");
+}
+if (targetSonarProjectKey && !/^[A-Za-z0-9_.:-]{1,200}$/.test(targetSonarProjectKey)) {
+  throw new Error("NIGHTWATCH_TARGET_SONAR_PROJECT_KEY contains unsupported characters.");
+}
+if (targetPullRequestNumber && !/^\d{1,10}$/.test(targetPullRequestNumber)) {
+  throw new Error("NIGHTWATCH_TARGET_PULL_REQUEST must be a decimal pull request number.");
 }
 
 const emptyInput = jsonObjectSchema({}, {
@@ -65,19 +79,107 @@ async function fetchSonarJson(path: string, params: Record<string, string>): Pro
   return body;
 }
 
+async function getTargetContext() {
+  return await resolveTargetContext(projectRoot, configuredTargetDirectory);
+}
+
+async function runConfiguredContractAudit() {
+  const target = await getTargetContext();
+  if (!target.external) return await runContractAudit();
+  const { stdout } = await execFileAsync("npm", ["run", "--silent", "contract:audit"], {
+    cwd: target.root,
+    timeout: 90_000,
+    maxBuffer: 1024 * 1024
+  });
+  return {
+    ...parseContractAuditReport(stdout),
+    checkedAt: new Date().toISOString(),
+    targetName: basename(target.root),
+    targetMode: "external"
+  };
+}
+
+async function readGateEvidence(projectKey: string, repositoryRoot: string) {
+  const [gate, analyses, headResult, statusResult] = await Promise.all([
+    fetchSonarJson("qualitygates/project_status", { projectKey, branch: "main" }),
+    fetchSonarJson("project_analyses/search", { project: projectKey, branch: "main", ps: "1" }),
+    execFileAsync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, timeout: 10_000, maxBuffer: 64 * 1024 }),
+    execFileAsync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: repositoryRoot, timeout: 10_000, maxBuffer: 1024 * 1024 })
+  ]);
+  const projectStatus = isRecord(gate.projectStatus) ? gate.projectStatus : {};
+  const latest = Array.isArray(analyses.analyses) && isRecord(analyses.analyses[0]) ? analyses.analyses[0] : {};
+  const status = typeof projectStatus.status === "string" ? projectStatus.status : "NOT_COMPUTED";
+  const revision = typeof latest.revision === "string" ? latest.revision : "";
+  const changes = statusResult.stdout.split("\n").filter(Boolean).map((line) => line.slice(3).trim());
+  const relevantChanges = changes.filter((path) => !path.startsWith("runs/") && !path.startsWith(".agents/"));
+  const sourceTreeClean = relevantChanges.length === 0;
+  const headRevision = headResult.stdout.trim();
+  const currentRevision = isAnalysisCurrent(revision, headRevision, sourceTreeClean);
+  const conditions = Array.isArray(projectStatus.conditions) ? projectStatus.conditions.filter(isRecord).map((condition) => ({
+    metricKey: typeof condition.metricKey === "string" ? condition.metricKey : "",
+    status: typeof condition.status === "string" ? condition.status : ""
+  })) : [];
+  return {
+    projectKey,
+    branch: "main",
+    gateStatus: status,
+    passed: status === "OK" && currentRevision,
+    analyzedRevision: revision || null,
+    localHead: headRevision,
+    analysisDate: typeof latest.date === "string" ? latest.date : null,
+    matchesCurrentHead: revision.length > 0 && revision === headRevision,
+    sourceTreeClean,
+    ignoredPaths: ["runs/**", ".agents/**"],
+    conditions
+  };
+}
+
+async function readPullRequestGateEvidence(projectKey: string, repositoryRoot: string, pullRequestNumber: string) {
+  const [pullRequests, headResult, statusResult] = await Promise.all([
+    fetchSonarJson("project_pull_requests/list", { project: projectKey }),
+    execFileAsync("git", ["rev-parse", "HEAD"], { cwd: repositoryRoot, timeout: 10_000, maxBuffer: 64 * 1024 }),
+    execFileAsync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: repositoryRoot, timeout: 10_000, maxBuffer: 1024 * 1024 })
+  ]);
+  const requests = Array.isArray(pullRequests.pullRequests) ? pullRequests.pullRequests.filter(isRecord) : [];
+  const request = requests.find((item) => String(item.key ?? "") === pullRequestNumber);
+  const status = request && isRecord(request.status) ? request.status : {};
+  const commit = request && isRecord(request.commit) ? request.commit : {};
+  const gateStatus = typeof status.qualityGateStatus === "string" ? status.qualityGateStatus : "NOT_COMPUTED";
+  const revision = typeof commit.sha === "string" ? commit.sha : "";
+  const changes = statusResult.stdout.split("\n").filter(Boolean).map((line) => line.slice(3).trim());
+  const relevantChanges = changes.filter((path) => !path.startsWith("runs/") && !path.startsWith(".agents/"));
+  const sourceTreeClean = relevantChanges.length === 0;
+  const localHead = headResult.stdout.trim();
+  return {
+    projectKey,
+    pullRequest: pullRequestNumber,
+    branch: request && typeof request.branch === "string" ? request.branch : null,
+    gateStatus,
+    passed: isPullRequestGateCurrent(gateStatus, revision, localHead, sourceTreeClean),
+    analyzedRevision: revision || null,
+    localHead,
+    analysisDate: request && typeof request.analysisDate === "string" ? request.analysisDate : null,
+    matchesCurrentHead: revision.length > 0 && revision === localHead,
+    sourceTreeClean,
+    ignoredPaths: ["runs/**", ".agents/**"],
+    conditions: [],
+    error: request ? null : `SonarQube Cloud has no analysis for pull request ${pullRequestNumber}.`
+  };
+}
+
 export const apiNightwatchTools = [
   tool({
     name: "audit_api_contract",
-    description: "Compare the Call Assist OpenAPI contract with implemented routes and actual HTTP responses. Returns reproducible findings; it does not edit files.",
+    description: "Compare the configured API target's OpenAPI contract with its implemented routes and actual HTTP responses. Returns reproducible findings; it does not edit files.",
     inputSchema: emptyInput,
     annotations: localEvidence("Audit API contract"),
     async execute() {
-      return await runContractAudit();
+      return await runConfiguredContractAudit();
     }
   }),
   tool({
     name: "ask_tirion_to_repair",
-    description: "Ask Tirion to propose a minimal fix for one evidenced API or Sonar finding. Only src/api.ts or src/contract-audit.ts is allowed; the tool does not commit, push, or merge.",
+    description: "Ask Tirion to propose a minimal fix for one evidenced API or Sonar finding. Only src/api.ts or src/contract-audit.ts and their known test files may change; the tool does not commit, push, or merge.",
     inputSchema: repairInput,
     annotations: {
       title: "Repair one API drift finding with Tirion",
@@ -95,23 +197,36 @@ export const apiNightwatchTools = [
       }
       const payload = input as { findingSummary?: unknown; targetFile?: unknown };
       const { findingSummary, targetFile } = payload;
-      if (targetFile !== "src/api.ts" && targetFile !== "src/contract-audit.ts") {
+      const allowedFiles = allowedRepairFiles(String(targetFile));
+      if (!allowedFiles) {
         return { ok: false, error: "Only src/api.ts or src/contract-audit.ts is allowed for this repair workflow." };
       }
       if (typeof findingSummary !== "string" || findingSummary.trim().length < 8 || findingSummary.length > 1200) {
         return { ok: false, error: "Provide one concise finding between 8 and 1200 characters." };
       }
-      const { stdout: targetStatus } = await execFileAsync("git", ["status", "--porcelain", "--", targetFile], { cwd: projectRoot });
+      const target = await getTargetContext();
+      const existingAllowedFiles = (await Promise.all(allowedFiles.map(async (file) => {
+        try {
+          await access(join(target.root, file));
+          return file;
+        } catch {
+          return undefined;
+        }
+      }))).filter((file): file is string => file !== undefined);
+      if (!existingAllowedFiles.includes(String(targetFile))) {
+        return { ok: false, error: `The configured target does not contain ${String(targetFile)}.` };
+      }
+      const { stdout: targetStatus } = await execFileAsync("git", ["status", "--porcelain", "--", ...existingAllowedFiles], { cwd: target.root });
       if (targetStatus.trim()) {
-        return { ok: false, error: `Tirion was not run because ${targetFile} already has local changes. Verify the existing patch before delegating again.` };
+        return { ok: false, error: `Tirion was not run because one or more allowed source or test files already have local changes. Verify the existing patch before delegating again.` };
       }
 
       const promptDir = await mkdtemp(join(tmpdir(), "api-nightwatch-tirion-"));
       const promptPath = join(promptDir, "repair.md");
       const prompt = [
         "You are the repair worker for API Nightwatch.",
-        "Fix only the single reproducible API contract finding below.",
-        `Edit only ${targetFile}. Do not change the contract or Sonar quality gate to hide the finding.`,
+        "Fix only the single reproducible API or Sonar finding below.",
+        `Edit only these existing files in the configured target repository ${basename(target.root)}: ${existingAllowedFiles.join(", ")}. Change supporting tests only when needed to assert the corrected behavior. Do not create files or change the OpenAPI contract or Sonar quality gate to hide the finding.`,
         "Do not commit, push, merge, install packages, or edit any other file.",
         "After the smallest safe change, run npm run typecheck, npm test, and npm run contract:check, and report exact results.",
         "If you cannot safely fix it, make no change and explain why.",
@@ -132,19 +247,40 @@ export const apiNightwatchTools = [
           try {
             const { stdout, stderr } = await execFileAsync("tirion", [
               "--prompt", `@${promptPath}`,
-              "--cd", projectRoot,
+              "--cd", target.root,
               "--build-provider-profile", provider.profile,
               "--build-base-model", provider.model,
               "--format", "result-json",
               "--prompt-permission-mode", "fail-on-ask",
               "--timeout", "1800"
             ], {
-              cwd: projectRoot,
+              cwd: target.root,
               timeout: 30 * 60 * 1000,
               maxBuffer: 2 * 1024 * 1024,
               env: { ...process.env, TIRION_SESSION_COST_CAP_USD: "0.05" }
             });
-            return { ok: true, provider: provider.profile, result: stdout.trim(), diagnostics: stderr.trim().slice(-1200) };
+            const checks: Record<string, boolean> = {};
+            const commands: Array<[string, string[]]> = [
+              ["typecheck", ["run", "--silent", "typecheck"]],
+              ["tests", ["test", "--silent"]],
+              ["contract", ["run", "--silent", "contract:check"]]
+            ];
+            for (const [name, args] of commands) {
+              try {
+                await execFileAsync("npm", args, { cwd: target.root, timeout: 180_000, maxBuffer: 2 * 1024 * 1024 });
+                checks[name] = true;
+              } catch {
+                checks[name] = false;
+              }
+            }
+            return {
+              ok: Object.values(checks).every(Boolean),
+              provider: provider.profile,
+              targetName: basename(target.root),
+              result: stdout.trim().slice(0, 4000),
+              diagnostics: stderr.trim().slice(-1200),
+              checks
+            };
           } catch (error) {
             const commandError = error as Error & { stderr?: string; stdout?: string };
             const message = [commandError.message, commandError.stderr]
@@ -167,20 +303,26 @@ export const apiNightwatchTools = [
     inputSchema: emptyInput,
     annotations: localEvidence("Verify API repair"),
     async execute() {
-      const result = await runContractAudit();
+      const result = await runConfiguredContractAudit();
       return { passed: result.findings.length === 0, ...result };
     }
   }),
   tool({
     name: "list_sonar_issues",
-    description: "Read open issues from the public API Nightwatch SonarQube Cloud project. Returns real Sonar findings only; this tool never changes issue state or code.",
+    description: "Read open issues from the configured SonarQube Cloud target project. Returns real Sonar findings only; this tool never changes issue state or code.",
     inputSchema: emptyInput,
     annotations: sonarEvidence("Read open SonarQube issues"),
     async execute(): Promise<JsonObject> {
       try {
+        const target = await getTargetContext();
+        const issueProjectKey = target.external ? targetSonarProjectKey : sonarProjectKey;
+        if (!issueProjectKey) {
+          return { ok: false, error: "Set NIGHTWATCH_TARGET_SONAR_PROJECT_KEY when NIGHTWATCH_TARGET_DIR points to an external repository." };
+        }
+        const issuePullRequestNumber = target.external ? targetPullRequestNumber : submissionPullRequestNumber;
         const body = await fetchSonarJson("issues/search", {
-          componentKeys: sonarProjectKey,
-          branch: "main",
+          componentKeys: issueProjectKey,
+          ...sonarIssueSearchScope(issuePullRequestNumber),
           resolved: "false",
           ps: "100"
         });
@@ -196,54 +338,50 @@ export const apiNightwatchTools = [
         }));
         return {
           ok: true,
-          projectKey: sonarProjectKey,
+          projectKey: issueProjectKey,
           total: typeof body.total === "number" ? body.total : normalized.length,
           issues: normalized
         };
       } catch (error) {
-        return { ok: false, projectKey: sonarProjectKey, error: String(error).slice(0, 500) };
+        return { ok: false, error: String(error).slice(0, 500) };
       }
     }
   }),
   tool({
     name: "verify_sonar_quality_gate",
-    description: "Read the latest main-branch SonarQube Cloud gate and analysis revision. Passed is true only when the unchanged gate is OK for local HEAD and there are no source or configuration changes; run artifacts and the untracked Kiro report copy are excluded.",
+    description: "Verify the unchanged submission gate against this repository and, in external-target mode, verify the target gate against the target repository's exact revision and clean tree.",
     inputSchema: emptyInput,
     annotations: sonarEvidence("Verify Sonar main quality gate"),
     async execute(): Promise<JsonObject> {
       try {
-        const [gate, analyses] = await Promise.all([
-          fetchSonarJson("qualitygates/project_status", { projectKey: sonarProjectKey, branch: "main" }),
-          fetchSonarJson("project_analyses/search", { project: sonarProjectKey, branch: "main", ps: "1" })
+        const target = await getTargetContext();
+        const [submission, externalTarget] = await Promise.all([
+          submissionPullRequestNumber
+            ? readPullRequestGateEvidence(sonarProjectKey, projectRoot, submissionPullRequestNumber)
+            : readGateEvidence(sonarProjectKey, projectRoot),
+          target.external && targetSonarProjectKey
+            ? targetPullRequestNumber
+              ? readPullRequestGateEvidence(targetSonarProjectKey, target.root, targetPullRequestNumber)
+              : readGateEvidence(targetSonarProjectKey, target.root)
+            : Promise.resolve(undefined)
         ]);
-        const projectStatus = isRecord(gate.projectStatus) ? gate.projectStatus : {};
-        const latest = Array.isArray(analyses.analyses) && isRecord(analyses.analyses[0]) ? analyses.analyses[0] : {};
-        const { stdout: head } = await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: projectRoot });
-        const { stdout: porcelain } = await execFileAsync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: projectRoot });
-        const status = typeof projectStatus.status === "string" ? projectStatus.status : "NOT_COMPUTED";
-        const revision = typeof latest.revision === "string" ? latest.revision : "";
-        const changes = porcelain.split("\n").filter(Boolean).map((line) => line.slice(3).trim());
-        const relevantChanges = changes.filter((path) => !path.startsWith("runs/") && !path.startsWith(".agents/"));
-        const sourceTreeClean = relevantChanges.length === 0;
-        const headRevision = head.trim();
-        const currentRevision = revision.length > 0 && revision === headRevision;
-        const conditions = Array.isArray(projectStatus.conditions) ? projectStatus.conditions.filter(isRecord).map((condition) => ({
-          metricKey: typeof condition.metricKey === "string" ? condition.metricKey : "",
-          status: typeof condition.status === "string" ? condition.status : ""
-        })) : [];
+        const targetGateRequired = target.external;
+        const targetGatePassed = !targetGateRequired || externalTarget?.passed === true;
         return {
           ok: true,
           projectKey: sonarProjectKey,
           branch: "main",
-          gateStatus: status,
-          passed: status === "OK" && currentRevision && sourceTreeClean,
-          analyzedRevision: revision || null,
-          localHead: headRevision,
-          analysisDate: typeof latest.date === "string" ? latest.date : null,
-          matchesCurrentHead: currentRevision,
-          sourceTreeClean,
-          ignoredPaths: ["runs/**", ".agents/**"],
-          conditions
+          gateStatus: submission.gateStatus,
+          passed: submission.passed && targetGatePassed,
+          analyzedRevision: submission.analyzedRevision,
+          localHead: submission.localHead,
+          analysisDate: submission.analysisDate,
+          matchesCurrentHead: submission.matchesCurrentHead,
+          sourceTreeClean: submission.sourceTreeClean,
+          conditions: submission.conditions,
+          targetGateRequired,
+          targetGate: externalTarget ?? null,
+          targetGatePassed
         };
       } catch (error) {
         return { ok: false, projectKey: sonarProjectKey, error: String(error).slice(0, 500), passed: false };
