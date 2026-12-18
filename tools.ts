@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { jsonObjectSchema, tool, type JsonObject } from "@future-agi/omega-core";
 import { runContractAudit } from "./src/contract-audit.js";
-import { isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext } from "./target.js";
+import { isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext, sonarIssueSearchScope } from "./target.js";
 
 const execFileAsync = promisify(execFile);
 const projectRoot = resolve(import.meta.dirname);
@@ -307,9 +307,10 @@ export const apiNightwatchTools = [
         if (!issueProjectKey) {
           return { ok: false, error: "Set NIGHTWATCH_TARGET_SONAR_PROJECT_KEY when NIGHTWATCH_TARGET_DIR points to an external repository." };
         }
+        const issuePullRequestNumber = target.external ? targetPullRequestNumber : submissionPullRequestNumber;
         const body = await fetchSonarJson("issues/search", {
           componentKeys: issueProjectKey,
-          branch: "main",
+          ...sonarIssueSearchScope(issuePullRequestNumber),
           resolved: "false",
           ps: "100"
         });

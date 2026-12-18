@@ -95,3 +95,8 @@ export function isAnalysisCurrent(analysisRevision: string, localRevision: strin
 export function isPullRequestGateCurrent(gateStatus: string, analysisRevision: string, localRevision: string, sourceTreeClean: boolean): boolean {
   return gateStatus === "OK" && isAnalysisCurrent(analysisRevision, localRevision, sourceTreeClean);
 }
+
+export function sonarIssueSearchScope(pullRequestNumber?: string): { pullRequest: string } | { branch: "main" } {
+  const number = pullRequestNumber?.trim();
+  return number ? { pullRequest: number } : { branch: "main" };
+}

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext } from "../target.js";
+import { isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext, sonarIssueSearchScope } from "../target.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -63,4 +63,9 @@ test("Sonar pull request gate passes only for the clean, exact PR revision", () 
   assert.equal(isPullRequestGateCurrent("ERROR", "abc123", "abc123", true), false);
   assert.equal(isPullRequestGateCurrent("OK", "abc123", "def456", true), false);
   assert.equal(isPullRequestGateCurrent("OK", "abc123", "abc123", false), false);
+});
+
+test("Sonar issue queries use the configured PR scope instead of stale main findings", () => {
+  assert.deepEqual(sonarIssueSearchScope("1"), { pullRequest: "1" });
+  assert.deepEqual(sonarIssueSearchScope(undefined), { branch: "main" });
 });
