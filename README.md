@@ -4,7 +4,7 @@ An Omega agent crew for overnight API contract maintenance. API Nightwatch focus
 
 ## Current status
 
-This project was started during Night Shift on December 17, 2026. It contains a sample API, a live OpenAPI contract auditor, a public SonarQube Cloud issue/gate reader, and a three-role Omega workflow (Planner → Tirion Solver → Verifier). Sonar's unchanged “Sonar way” gate passed on `main` at `6b62752`, with zero open issues. GitHub Actions passed for that revision. A genuine forced-stop/resume rehearsal is recorded in `runs/recovery-rehearsal.log`; the required six-hour unattended run and contest demo have not been completed.
+This project was started during Night Shift on December 17, 2026. It contains a sample API, a live OpenAPI contract auditor, a public SonarQube Cloud issue/gate reader, and a three-role Omega workflow (Planner → Tirion Solver → Verifier). The frozen source revision `4bc7947` passed GitHub Actions and Sonar's unchanged “Sonar way” quality gate. A six-hour run completed on December 21 with six cycles and zero cycle failures; its [raw log](runs/night-shift-six-hour-2026-12-21-retry1.log) and [morning report](runs/night-shift-morning-report-2026-12-21-second-run.md) are included. That run was read-only and recorded zero open Sonar issues and zero contract findings. It did not make a Tirion repair. The [separate short repair evidence](runs/tirion-short-scoped-repair-20261221T060323Z.jsonl) records Tirion repairing a real target contract/Sonar finding; the associated target [draft PR #1](https://github.com/ishitark/call-assist-lab/pull/1) has a passing SonarCloud check. A genuine forced-stop/resume rehearsal is recorded in `runs/recovery-rehearsal.log`. The required demo and feedback form are still outstanding.
 
 ## Intended workflow
 
@@ -12,7 +12,7 @@ This project was started during Night Shift on December 17, 2026. It contains a 
 2. Run contract checks and summarize any mismatch with evidence.
 3. Ask Tirion to propose a minimal patch for one reproducible failure.
 4. Run the checks and SonarQube quality gate; keep the change pending if either fails.
-5. Save each completed workflow step in an encrypted file-backed Omega store so the CLI can resume after a process stop.
+5. Save each completed workflow step in a file-backed Omega store so the CLI can resume after a process stop.
 6. Produce a morning report that links the finding, patch, verification results, and any human review needed.
 
 The agents must never auto-merge a repair. Omega's implicit `ask_agent` delegation is disabled so the Planner, Tirion Solver and Verifier run only in the explicit, checkpointed workflow order. The intended handoff is a reviewable patch with checks attached.
@@ -50,7 +50,7 @@ By default, Nightwatch audits its bundled sample API and reads the submission pr
 
 `npm test`, `npm run typecheck`, `npm run contract:check`, and `npm run crew:validate` pass. The generic `omega run` command cannot load this project's TypeScript tool implementations and still reports unresolved scaffold declarations; use the SDK scripts for actual runs. GitHub Actions runs typecheck, tests, and contract checks on pushes and pull requests.
 
-Tirion is the only code editor in the Solver stage. The current SonarQube Cloud organization does not offer Vortex, so this project does not claim Vortex-based checks; Sonar issue and gate reads use the project's public Cloud API, and candidate repairs are held for a current exact-revision Sonar gate and human review. Vortex is not required by the Night Shift eligibility rules. The user's Tirion Build default is configured to use hosted Gemini Flash Lite; its bounded repair tool falls back to OpenRouter's catalog-listed Gemma free model, then Mistral, only on quota/rate-limit or unavailable-model errors. Each repair attempt has a local estimated session cap; provider billing is controlled by the provider and can differ from Tirion's estimate.
+Tirion is the only code editor in the Solver stage. Vortex is disabled in the configured Tirion folder, so this project does not claim Vortex-based checks. Sonar issue and gate reads use the project's public Cloud API, and candidate repairs are held for a current exact-revision Sonar gate and human review. Vortex is not listed as a Night Shift qualification requirement. The configured repair route uses hosted Gemini Flash Lite first and Mistral Codestral as fallback; the configured OpenRouter credential returned HTTP 401 during preflight and was excluded from the six-hour run. Each repair attempt has a local estimated session cap; provider billing is controlled by the provider and can differ from Tirion's estimate.
 
 ### AI and development tools used
 
@@ -59,7 +59,7 @@ Tirion is the only code editor in the Solver stage. The current SonarQube Cloud 
 - Kiro produced an independent competition assessment; it did not author project code.
 - Omega runs the Planner, Solver, and Verifier agents. SonarQube Cloud scans the public repository.
 
-The project is still shifting more implementation work to Tirion so it is the primary coding tool for the competition entry.
+Codex helped create the scaffold and workflow, and Tirion made the bounded repairs recorded in the run evidence. Kiro produced the competition assessment and did not author project code. The source history and run logs are included so reviewers can inspect how each tool was used.
 
 ## Team
 
