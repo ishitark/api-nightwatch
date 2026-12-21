@@ -101,7 +101,10 @@ export function sonarIssueSearchScope(pullRequestNumber?: string): { pullRequest
   return number ? { pullRequest: number } : { branch: "main" };
 }
 
-export function allowedRepairFiles(targetFile: string): string[] | undefined {
+export function allowedRepairFiles(targetFile: string, externalTarget = false): string[] | undefined {
+  if (externalTarget && targetFile === "src/auditor.ts") {
+    return [targetFile, "src/auditor.test.ts"];
+  }
   if (targetFile === "src/api.ts") {
     return [targetFile, "src/api.test.ts", "src/auditor.test.ts", "tests/api.test.ts", "tests/contract-audit.test.ts"];
   }
@@ -109,4 +112,8 @@ export function allowedRepairFiles(targetFile: string): string[] | undefined {
     return [targetFile, "src/contract-audit.test.ts", "src/auditor.test.ts", "tests/contract-audit.test.ts", "tests/api.test.ts"];
   }
   return undefined;
+}
+
+export function repairChangesOutsideAllowlist(changedPaths: string[], allowedFiles: string[]): string[] {
+  return [...new Set(changedPaths)].filter((path) => !allowedFiles.includes(path));
 }

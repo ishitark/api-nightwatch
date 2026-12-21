@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { jsonObjectSchema, tool, type JsonObject } from "@future-agi/omega-core";
 import { runContractAudit } from "./src/contract-audit.js";
-import { allowedRepairFiles, isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, resolveTargetContext, sonarIssueSearchScope } from "./target.js";
+import { allowedRepairFiles, isAnalysisCurrent, isPullRequestGateCurrent, parseContractAuditReport, repairChangesOutsideAllowlist, resolveTargetContext, sonarIssueSearchScope } from "./target.js";
 
 const execFileAsync = promisify(execFile);
 const projectRoot = resolve(import.meta.dirname);
@@ -40,7 +40,7 @@ const repairInput = jsonObjectSchema({
   targetFile: "string"
 }, {
   additionalProperties: false,
-  description: "A concise contract finding and the one source file allowed to change."
+  description: "A concise repair task with findings in one source file and the evidence needed to verify it."
 });
 
 const localEvidence = (title: string) => ({
@@ -81,6 +81,17 @@ async function fetchSonarJson(path: string, params: Record<string, string>): Pro
 
 async function getTargetContext() {
   return await resolveTargetContext(projectRoot, configuredTargetDirectory);
+}
+
+async function getChangedTargetFiles(repositoryRoot: string): Promise<string[]> {
+  const [{ stdout: tracked }, { stdout: untracked }] = await Promise.all([
+    execFileAsync("git", ["diff", "--name-only", "HEAD", "--"], { cwd: repositoryRoot, timeout: 10_000, maxBuffer: 1024 * 1024 }),
+    execFileAsync("git", ["ls-files", "--others", "--exclude-standard", "-z"], { cwd: repositoryRoot, timeout: 10_000, maxBuffer: 1024 * 1024 })
+  ]);
+  return [...new Set([
+    ...tracked.split(/\r?\n/),
+    ...untracked.split("\0")
+  ].map((path) => path.trim()).filter(Boolean))];
 }
 
 async function runConfiguredContractAudit() {
@@ -197,14 +208,22 @@ export const apiNightwatchTools = [
       }
       const payload = input as { findingSummary?: unknown; targetFile?: unknown };
       const { findingSummary, targetFile } = payload;
-      const allowedFiles = allowedRepairFiles(String(targetFile));
+      const target = await getTargetContext();
+      const allowedFiles = allowedRepairFiles(String(targetFile), target.external);
       if (!allowedFiles) {
-        return { ok: false, error: "Only src/api.ts or src/contract-audit.ts is allowed for this repair workflow." };
+        return { ok: false, error: "Only src/api.ts or src/contract-audit.ts in the Nightwatch project, or src/auditor.ts in an external target, is allowed for this repair workflow." };
       }
       if (typeof findingSummary !== "string" || findingSummary.trim().length < 8 || findingSummary.length > 1200) {
-        return { ok: false, error: "Provide one concise finding between 8 and 1200 characters." };
+        return { ok: false, error: "Provide concise repair evidence between 8 and 1200 characters." };
       }
-      const target = await getTargetContext();
+      const preexistingChanges = await getChangedTargetFiles(target.root);
+      if (preexistingChanges.length > 0) {
+        return {
+          ok: false,
+          error: "Tirion was not run because the target repository is not clean. Review or commit its existing changes first.",
+          changedFiles: preexistingChanges.slice(0, 20)
+        };
+      }
       const existingAllowedFiles = (await Promise.all(allowedFiles.map(async (file) => {
         try {
           await access(join(target.root, file));
@@ -216,16 +235,11 @@ export const apiNightwatchTools = [
       if (!existingAllowedFiles.includes(String(targetFile))) {
         return { ok: false, error: `The configured target does not contain ${String(targetFile)}.` };
       }
-      const { stdout: targetStatus } = await execFileAsync("git", ["status", "--porcelain", "--", ...existingAllowedFiles], { cwd: target.root });
-      if (targetStatus.trim()) {
-        return { ok: false, error: `Tirion was not run because one or more allowed source or test files already have local changes. Verify the existing patch before delegating again.` };
-      }
-
       const promptDir = await mkdtemp(join(tmpdir(), "api-nightwatch-tirion-"));
       const promptPath = join(promptDir, "repair.md");
       const prompt = [
         "You are the repair worker for API Nightwatch.",
-        "Fix only the single reproducible API or Sonar finding below.",
+        "Fix only the scoped repair task below. It may include multiple directly related findings in the one target source file, but must not expand to another implementation area.",
         `Edit only these existing files in the configured target repository ${basename(target.root)}: ${existingAllowedFiles.join(", ")}. Change supporting tests only when needed to assert the corrected behavior. Do not create files or change the OpenAPI contract or Sonar quality gate to hide the finding.`,
         "Do not commit, push, merge, install packages, or edit any other file.",
         "After the smallest safe change, run npm run typecheck, npm test, and npm run contract:check, and report exact results.",
@@ -259,6 +273,18 @@ export const apiNightwatchTools = [
               maxBuffer: 2 * 1024 * 1024,
               env: { ...process.env, TIRION_SESSION_COST_CAP_USD: "0.05" }
             });
+            const changedFiles = await getChangedTargetFiles(target.root);
+            const unexpectedFiles = repairChangesOutsideAllowlist(changedFiles, existingAllowedFiles);
+            if (unexpectedFiles.length > 0) {
+              return {
+                ok: false,
+                provider: provider.profile,
+                targetName: basename(target.root),
+                error: "Tirion changed files outside the approved allowlist. No automatic rollback was performed; review the target worktree before continuing.",
+                changedFiles: changedFiles.slice(0, 20),
+                unexpectedFiles: unexpectedFiles.slice(0, 20)
+              };
+            }
             const checks: Record<string, boolean> = {};
             const commands: Array<[string, string[]]> = [
               ["typecheck", ["run", "--silent", "typecheck"]],
@@ -277,11 +303,21 @@ export const apiNightwatchTools = [
               ok: Object.values(checks).every(Boolean),
               provider: provider.profile,
               targetName: basename(target.root),
+              changedFiles: changedFiles.slice(0, 20),
               result: stdout.trim().slice(0, 4000),
               diagnostics: stderr.trim().slice(-1200),
               checks
             };
           } catch (error) {
+            const changedFiles = await getChangedTargetFiles(target.root);
+            if (changedFiles.length > 0) {
+              return {
+                ok: false,
+                targetName: basename(target.root),
+                error: "Tirion returned an error after changing the target. Provider fallback stopped so a second model cannot overwrite the partial repair.",
+                changedFiles: changedFiles.slice(0, 20)
+              };
+            }
             const commandError = error as Error & { stderr?: string; stdout?: string };
             const message = [commandError.message, commandError.stderr]
               .filter(Boolean)
