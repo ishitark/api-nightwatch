@@ -1,0 +1,7 @@
+{"timestamp":"2026-12-21T05:30:43.324Z","kind":"rehearsal.started"}
+{"timestamp":"2026-12-21T05:30:43.363Z","kind":"rehearsal.process_started","pid":8890}
+{"timestamp":"2026-12-21T05:31:11.561Z","kind":"rehearsal.checkpoint_observed","runId":"workflow_run_85df9eb0-ab21-451d-8747-4cc1a9b6bd5b","pid":8890,"status":"waiting"}
+{"timestamp":"2026-12-21T05:31:11.577Z","kind":"rehearsal.kill_sent","runId":"workflow_run_85df9eb0-ab21-451d-8747-4cc1a9b6bd5b","pid":8890,"signal":"SIGKILL"}
+{"timestamp":"2026-12-21T05:31:11.597Z","kind":"rehearsal.process_exited","runId":"workflow_run_85df9eb0-ab21-451d-8747-4cc1a9b6bd5b","pid":8890,"signal":"SIGKILL","exitCode":137,"status":"killed"}
+{"timestamp":"2026-12-21T05:31:41.487Z","kind":"rehearsal.resume_finished","runId":"workflow_run_85df9eb0-ab21-451d-8747-4cc1a9b6bd5b","continuationRunId":"workflow_run_4d2edf06-14fa-46cf-9943-8590888b73be","exitCode":0,"status":"succeeded"}
+{"timestamp":"2026-12-21T05:31:41.512Z","kind":"rehearsal.verified","runId":"workflow_run_85df9eb0-ab21-451d-8747-4cc1a9b6bd5b","continuationRunId":"workflow_run_4d2edf06-14fa-46cf-9943-8590888b73be","exitCode":0,"status":"succeeded"}
