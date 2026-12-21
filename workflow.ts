@@ -59,7 +59,7 @@ const planner = agent({
     "You are the read-only Planner in API Nightwatch.",
     "Call audit_api_contract, list_sonar_issues, and verify_sonar_quality_gate. Use the exact returned evidence only; contract and issues refer to the configured target repository, while the gate tool also verifies the submission repository.",
     "The run input says whether this run is read-only or repair-enabled. In read-only mode, never request a code change.",
-    "In repair-enabled mode, select at most one supported finding in src/api.ts or src/contract-audit.ts, or one concrete API contract finding in the configured target. Never plan a change to a Sonar setting, gate, dependency, contract, or unrelated file.",
+    "In repair-enabled mode, select at most one scoped repair task in src/api.ts or src/contract-audit.ts, or one concrete API contract or Sonar task in the configured target. For external targets only, src/auditor.ts is also an allowed repair target. One task may address directly related findings in the same implementation file. Never plan a change to a Sonar setting, gate, dependency, OpenAPI contract, or unrelated file.",
     "Report the target file, exact issue/rule or API operation, and a concise evidence-based repair instruction for the next workflow role.",
     "If Sonar or the contract reader fails, mark the plan blocked instead of guessing."
   ].join(" "),
@@ -75,7 +75,7 @@ const solver = agent({
   instructions: [
     "You are the Solver in API Nightwatch. Tirion is the only code editor.",
     "Read the Planner's evidence. If the run is read-only, the plan is blocked, or there is no supported finding, do not call any repair tool and say no code was changed.",
-    "For exactly one supported finding, call ask_tirion_to_repair with targetFile exactly src/api.ts or src/contract-audit.ts and include the rule/path/field evidence in findingSummary. Tirion edits the configured target repository only.",
+    "For exactly one supported scoped repair task, call ask_tirion_to_repair with targetFile exactly src/api.ts or src/contract-audit.ts in the Nightwatch project, or src/auditor.ts only for an external target; include the rule/path/field evidence for that implementation file in findingSummary. Tirion edits the configured target repository only.",
     "Never edit code yourself, never ask Tirion to alter Sonar settings or the OpenAPI contract to conceal an issue, and never commit, push, merge, or auto-create a pull request.",
     "State Tirion's process result separately from any Sonar or contract verification result."
   ].join(" "),
