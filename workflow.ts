@@ -15,6 +15,7 @@ import {
   ProviderRegistry,
   saveClaimedWorkflowRun,
   SkillRegistry,
+  withModelFallbacks,
   workflowRunCheckpoint,
   type AgentWorkflowStreamEvent,
   type JsonObject
@@ -102,7 +103,32 @@ const verifier = agent({
 const skills = new SkillRegistry();
 for (const skill of apiNightwatchSkills) skills.register(skill);
 
-const providers = new ProviderRegistry().register(createProviderFromModel(model));
+const fallbackModelSpecs = [
+  ...(process.env.OPENROUTER_API_KEY?.trim()
+    ? ["openrouter:google/gemma-4-31b-it:free"]
+    : []),
+  ...(process.env.MISTRAL_API_KEY?.trim()
+    ? ["mistral:codestral-2508"]
+    : [])
+];
+const pendingProviderFallbacks: JsonObject[] = [];
+const primaryProvider = createProviderFromModel(model);
+const providers = new ProviderRegistry().register(withModelFallbacks(
+  primaryProvider,
+  fallbackModelSpecs.map((modelSpec) => createProviderFromModel(modelSpec)),
+  {
+    onFallback: ({ from, to, attempt }) => {
+      pendingProviderFallbacks.push({
+        timestamp: new Date().toISOString(),
+        kind: "model.provider.fallback",
+        from,
+        to,
+        attempt,
+        reason: "transient provider error"
+      });
+    }
+  }
+));
 const app = createOmega({
   providers,
   skills,
@@ -175,6 +201,9 @@ function summarizeToolResult(value: unknown): { name: string; ok: boolean; summa
 
 async function appendEvent(event: AgentWorkflowStreamEvent): Promise<JsonObject> {
   await mkdir(dirname(logPath), { recursive: true });
+  for (const fallback of pendingProviderFallbacks.splice(0)) {
+    await appendFile(logPath, `${JSON.stringify(fallback)}\n`, { mode: 0o600 });
+  }
   const stepOutput = asRecord(event.step?.output);
   const toolCalls = Array.isArray(stepOutput?.toolResults)
     ? stepOutput.toolResults.map(summarizeToolResult).filter((item): item is NonNullable<typeof item> => item !== undefined)
@@ -213,7 +242,7 @@ const requestedRunIdIndex = args.indexOf("--run-id");
 const requestedRunId = requestedRunIdIndex >= 0 ? args[requestedRunIdIndex + 1] : undefined;
 
 if (validateOnly) {
-  console.log(JSON.stringify({ valid: true, workflowId: workflow.workflow.id, roles: [planner.spec.id, solver.spec.id, verifier.spec.id] }));
+  console.log(JSON.stringify({ valid: true, workflowId: workflow.workflow.id, roles: [planner.spec.id, solver.spec.id, verifier.spec.id], modelRouteOrder: [model, ...fallbackModelSpecs] }));
 } else if (resumeIndex >= 0) {
   const resumableRuns = [...await store.list("waiting"), ...await store.list("failed")]
     .filter((record) => !requestedRunId || record.id === requestedRunId)
@@ -286,7 +315,7 @@ if (validateOnly) {
   ].join("\n");
   const events: JsonObject[] = [];
   await mkdir(dirname(logPath), { recursive: true });
-  await appendFile(logPath, `${JSON.stringify({ timestamp: new Date().toISOString(), kind: "cli.command.started", mode: repairEnabled ? "repair-enabled" : "read-only" })}\n`, { mode: 0o600 });
+  await appendFile(logPath, `${JSON.stringify({ timestamp: new Date().toISOString(), kind: "cli.command.started", mode: repairEnabled ? "repair-enabled" : "read-only", model, fallbackModels: fallbackModelSpecs })}\n`, { mode: 0o600 });
   const result = await app.runWorkflow(workflow, input, {
     sessionId: `nightwatch-${Date.now()}`,
     userId: "nightwatch-operator",
