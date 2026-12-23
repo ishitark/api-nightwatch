@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { jsonObjectSchema, tool, type JsonObject } from "@future-agi/omega-core";
 import { runContractAudit } from "./src/contract-audit.js";
@@ -271,7 +271,11 @@ export const apiNightwatchTools = [
               cwd: target.root,
               timeout: 30 * 60 * 1000,
               maxBuffer: 2 * 1024 * 1024,
-              env: { ...process.env, TIRION_SESSION_COST_CAP_USD: "0.05" }
+              env: {
+                ...process.env,
+                PATH: [join(target.root, "node_modules", ".bin"), process.env.PATH ?? ""].filter(Boolean).join(delimiter),
+                TIRION_SESSION_COST_CAP_USD: "0.10"
+              }
             });
             const changedFiles = await getChangedTargetFiles(target.root);
             const unexpectedFiles = repairChangesOutsideAllowlist(changedFiles, existingAllowedFiles);
