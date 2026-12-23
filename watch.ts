@@ -7,6 +7,8 @@ const logPath = resolve(projectRoot, process.env.NIGHTWATCH_RUN_LOG ?? "runs/nig
 const durationHours = Number(process.env.NIGHTWATCH_WATCH_HOURS ?? "6");
 const intervalMinutes = Number(process.env.NIGHTWATCH_WATCH_INTERVAL_MINUTES ?? "60");
 const validateOnly = process.argv.includes("--validate");
+const repairEnabled = process.argv.includes("--repair");
+const task = process.env.NIGHTWATCH_WATCH_TASK?.trim();
 
 if (!Number.isFinite(durationHours) || durationHours <= 0 || durationHours > 24) {
   throw new Error("NIGHTWATCH_WATCH_HOURS must be greater than 0 and no more than 24.");
@@ -16,7 +18,7 @@ if (!Number.isFinite(intervalMinutes) || intervalMinutes < 1 || intervalMinutes 
 }
 
 if (validateOnly) {
-  console.log(JSON.stringify({ valid: true, durationHours, intervalMinutes, mode: "read-only" }));
+  console.log(JSON.stringify({ valid: true, durationHours, intervalMinutes, mode: repairEnabled ? "repair-enabled" : "read-only" }));
 } else {
   let stopping = false;
   let activeChild: ChildProcess | undefined;
@@ -53,13 +55,20 @@ if (validateOnly) {
   const endsAt = startedAt + durationHours * 60 * 60 * 1000;
   let cycles = 0;
   let failedCycles = 0;
-  await log("cli.watch.started", { durationHours, intervalMinutes, mode: "read-only", endsAt: new Date(endsAt).toISOString() });
+  await log("cli.watch.started", { durationHours, intervalMinutes, mode: repairEnabled ? "repair-enabled" : "read-only", taskConfigured: Boolean(task), endsAt: new Date(endsAt).toISOString() });
 
   while (!stopping && Date.now() < endsAt) {
     const cycleStartedAt = Date.now();
     cycles += 1;
     await log("cli.watch.cycle_started", { cycle: cycles });
-    activeChild = spawn(process.execPath, ["--env-file-if-exists=.env", "--import", "tsx", "workflow.ts"], {
+    activeChild = spawn(process.execPath, [
+      "--env-file-if-exists=.env",
+      "--import",
+      "tsx",
+      "workflow.ts",
+      ...(repairEnabled ? ["--repair"] : []),
+      ...(task ? [task] : [])
+    ], {
       cwd: projectRoot,
       env: process.env,
       stdio: "ignore"
